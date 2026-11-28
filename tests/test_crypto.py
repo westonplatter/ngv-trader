@@ -16,7 +16,7 @@ SECRET = "flex-token-under-test"  # noqa: S105  # nosec B105 — fixture value, 
 
 @pytest.fixture(autouse=True)
 def _clear_key_cache() -> None:
-    """The key set is cached at module scope; each test configures its own."""
+    """The key set is cached; each test configures its own."""
     crypto.reset_cache()
     yield
     crypto.reset_cache()
@@ -60,6 +60,19 @@ def test_rotate_rewrites_under_the_primary_key(monkeypatch: pytest.MonkeyPatch) 
 
     _set_keys(monkeypatch, new)
     assert crypto.decrypt(rotated) == SECRET
+    with pytest.raises(crypto.DecryptionError):
+        crypto.decrypt(written)
+
+
+def test_key_set_is_cached_until_reset(monkeypatch: pytest.MonkeyPatch) -> None:
+    old, new = crypto.generate_key(), crypto.generate_key()
+    _set_keys(monkeypatch, old)
+    written = crypto.encrypt(SECRET)
+
+    monkeypatch.setenv(crypto.ENCRYPTION_KEY_ENV_VAR, new)
+    assert crypto.decrypt(written) == SECRET  # still the cached key set
+
+    crypto.reset_cache()
     with pytest.raises(crypto.DecryptionError):
         crypto.decrypt(written)
 

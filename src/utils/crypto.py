@@ -18,6 +18,7 @@ Nothing here ever puts key or plaintext material into an exception message.
 from __future__ import annotations
 
 import hashlib
+from functools import cache
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
@@ -30,8 +31,6 @@ _HELP = (
     "(newest first). Generate one with `uv run python scripts/manage_flex_tokens.py generate-key` "
     "and store it in 1Password like every other secret in this repo."
 )
-
-_cached_fernet: MultiFernet | None = None
 
 
 class EncryptionKeyError(RuntimeError):
@@ -49,8 +48,7 @@ def generate_key() -> str:
 
 def reset_cache() -> None:
     """Drop the cached key set so the next call re-reads the environment."""
-    global _cached_fernet
-    _cached_fernet = None
+    _get_fernet.cache_clear()
 
 
 def key_count() -> int:
@@ -67,11 +65,8 @@ def _load_keys() -> list[str]:
     return keys
 
 
+@cache
 def _get_fernet() -> MultiFernet:
-    global _cached_fernet
-    if _cached_fernet is not None:
-        return _cached_fernet
-
     keys = _load_keys()
     fernets: list[Fernet] = []
     for index, key in enumerate(keys):
@@ -81,8 +76,7 @@ def _get_fernet() -> MultiFernet:
             # Deliberately positional — never echo the key material itself.
             raise EncryptionKeyError(f"{ENCRYPTION_KEY_ENV_VAR} key #{index + 1} is not a valid Fernet key. {_HELP}") from exc
 
-    _cached_fernet = MultiFernet(fernets)
-    return _cached_fernet
+    return MultiFernet(fernets)
 
 
 def encrypt(plaintext: str) -> str:
