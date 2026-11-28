@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import json
-import os
 import urllib.request
 
-_API_BASE_URL = os.environ.get("API_BASE_URL", "http://localhost:8000/api/v1")
+from src.utils.env_vars import get_str_env
+
+
+def api_base_url() -> str:
+    """The API base URL, read when called so a later-loaded env file still applies."""
+    return get_str_env("API_BASE_URL", "http://localhost:8000/api/v1")
 
 
 def post_to_api(path: str, payload: dict) -> None:
-    url = f"{_API_BASE_URL}{path}"
+    url = f"{api_base_url()}{path}"
     if not url.startswith(("http://", "https://")):
         return
     req = urllib.request.Request(
