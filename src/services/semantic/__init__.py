@@ -8,14 +8,3 @@ OSI YAML supplies the dimensions/metrics/synonyms, and the resolver plays the ro
 of ``SELECT ... FROM SEMANTIC_VIEW(...)``. The tradebot drives it by *name*, never
 by writing SQL.
 """
-
-from src.services.semantic.loader import SemanticModel, get_model, load_model
-from src.services.semantic.resolver import MetricQuery, build_metric_query
-
-__all__ = [
-    "SemanticModel",
-    "get_model",
-    "load_model",
-    "MetricQuery",
-    "build_metric_query",
-]
