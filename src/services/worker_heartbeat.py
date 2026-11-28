@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import urllib.request
 from datetime import datetime
 
@@ -14,6 +13,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from src.models import WorkerHeartbeat
+from src.services.api_notify import api_base_url
 from src.utils.time import now_utc
 
 logger = logging.getLogger(__name__)
@@ -24,8 +24,6 @@ WORKER_TYPE_ORDER_STREAM = "order_stream"
 
 GREEN_SECONDS = 12.0
 YELLOW_SECONDS = 30.0
-
-_API_BASE_URL = os.environ.get("API_BASE_URL", "http://localhost:8000/api/v1")
 
 # In-process dedup for SSE worker-status notifications.
 # We notify on status transitions only, with a long-interval safety tick so the
@@ -59,7 +57,7 @@ def _classify_light(status: str, seconds_since: float | None) -> str:
 def _notify_worker_status(worker_type: str) -> None:
     """Fire-and-forget notification to the API SSE broadcaster."""
     try:
-        url = f"{_API_BASE_URL}/events/notify-worker-status"
+        url = f"{api_base_url()}/events/notify-worker-status"
         if not url.startswith(("http://", "https://")):
             return
         data = json.dumps({"worker_type": worker_type}).encode()

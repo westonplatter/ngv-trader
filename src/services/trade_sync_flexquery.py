@@ -35,6 +35,7 @@ from src.services.sync_common import (
     _safe_str,
 )
 from src.utils.ibkr_account import mask_ibkr_account
+from src.utils.time import exchange_today
 
 logger = logging.getLogger("flex_trade_sync")
 
@@ -45,7 +46,7 @@ def previous_business_day(reference: date | None = None) -> date:
     Skips Saturday/Sunday only — does not consult a holiday calendar. FlexQuery
     is T-1 EOD, so the max valid `end_date` is the previous business day.
     """
-    cursor = (reference or date.today()) - timedelta(days=1)
+    cursor = (reference or exchange_today()) - timedelta(days=1)
     while cursor.weekday() >= 5:  # 5=Sat, 6=Sun
         cursor -= timedelta(days=1)
     return cursor

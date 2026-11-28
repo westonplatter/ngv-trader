@@ -6,8 +6,8 @@ date: 2026-11-27
 
 # Backend Python anti-pattern cleanup - Plan
 
-**Status:** IN PROGRESS. Items 1 and 5 are done. Item 12 is out of scope. The rest are
-not started. Lite plan: it records
+**Status:** IN PROGRESS. Items 1, 5, 7, and 10 are done. Item 12 is out of scope. The
+rest are not started. Lite plan: it records
 findings from one review pass of `src/`.
 Line numbers and counts are from 2026-11-27 and are not re-verified here.
 **Source:** a dignified-python review of `src/` (94 files, about 22k lines).
@@ -128,6 +128,13 @@ handler's service function on its source module now patch it on `src.workers.job
 
 ### 7. Date math that depends on the server time zone
 
+**Done (2026-11-28).** Added `exchange_today()` to `src/utils/time.py`. It returns today's
+date in America/Chicago, the same reference trade date `intraday_overlay.py` uses.
+Every `date.today()` and naive `datetime.now()` in `src/` now calls it: the five listed
+files, plus `option_expiry.py`, `contract_sync.py`, and `cl_contracts.py`, which did the
+same DTE and expiry math. `tests/test_time.py` pins the clock on both sides of Chicago
+midnight, in winter and summer, and checks DTE and `previous_business_day`.
+
 - `date.today()` / `datetime.now()` are used for DTE and expiry math in
   `src/api/routers/futures.py`, `src/api/routers/structures.py:43`,
   `src/services/market_data.py:341`, `src/services/execution_display.py:48`, and
@@ -152,6 +159,12 @@ handler's service function on its source module now patch it on `src.workers.job
   This matches `src/db.py:19`.
 
 ### 10. Side effects at import time
+
+**Done (2026-11-28), except `tradebot_agent.py`.** `src/api/main.py` loads `.env.<ENV>`
+at the start of the app's lifespan, not at import. `API_BASE_URL` is read when a
+request is sent, through `api_base_url()` in `src/services/api_notify.py`, which
+`worker_heartbeat.py` now shares. `src/db.py` reads its settings through `env_vars`.
+`tradebot_agent.py` is unchanged because the tradebot is out of scope (see item 12).
 
 - `src/api/main.py:40-41` reads `ENV` and runs `load_dotenv` at import.
 - `src/services/tradebot_agent.py:87` and `src/services/worker_heartbeat.py:27` read
@@ -195,8 +208,8 @@ handler's service function on its source module now patch it on `src.workers.job
 2. Item 5 (imports). Done. Item 12 (tradebot errors) is out of scope.
 3. Item 4 (`TwsConnection` + `connect_ib`), which clears part of item 11.
 4. Item 3 (typed job payloads), built on item 4.
-5. Item 7 (date helper).
-6. Items 8, 9, 10, the `futures.py` part of item 6, and item 11 group 2, as small PRs.
+5. Item 7 (date helper). Done.
+6. Items 8, 9, 10 (10 is done), the `futures.py` part of item 6, and item 11 group 2, as small PRs.
 7. Item 2 and the rest of item 6: do them as you touch the code. Line up item 2 with the
    ib_async v3 upgrade.
 

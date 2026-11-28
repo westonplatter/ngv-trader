@@ -1,6 +1,6 @@
 """Saved option structures API router."""
 
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from src.api.deps import get_db
 from src.models import SavedStructure
+from src.utils.time import exchange_today
 
 router = APIRouter()
 DB_SESSION_DEPENDENCY = Depends(get_db)
@@ -40,7 +41,7 @@ def to_structure_response(s: SavedStructure) -> StructureResponse:
 
 def _has_expired_leg(legs: list) -> bool:
     """Return True if any leg has a selectedExpiry in the past (DTE < 0)."""
-    today = date.today()
+    today = exchange_today()
     for leg in legs:
         expiry_str = leg.get("selectedExpiry") if isinstance(leg, dict) else None
         if not expiry_str:

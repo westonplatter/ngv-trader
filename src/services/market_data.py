@@ -23,6 +23,7 @@ from src.models import (
     TsFutures,
     TsFuturesOptions,
 )
+from src.utils.time import exchange_today
 
 logger = logging.getLogger(__name__)
 
@@ -339,7 +340,7 @@ def _option_refs_stmt(
     if right is not None:
         stmt = stmt.where(ContractRef.right == right.upper())
     if dte_lte is not None:
-        max_expiry = (dt.date.today() + dt.timedelta(days=dte_lte)).strftime("%Y%m%d")
+        max_expiry = (exchange_today() + dt.timedelta(days=dte_lte)).strftime("%Y%m%d")
         stmt = stmt.where(ContractRef.contract_expiry <= max_expiry)
 
     return stmt.order_by(ContractRef.contract_expiry.asc(), ContractRef.strike.asc())

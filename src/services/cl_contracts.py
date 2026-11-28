@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 from ib_async import IB, Contract, ContractDetails, Future
 
+from src.utils.time import exchange_today
+
 DEFAULT_CL_MIN_DAYS_TO_EXPIRY = 7
 _FUTURES_MONTH_CODE_TO_MONTH = {
     "F": 1,
@@ -64,7 +66,7 @@ def days_until_contract_expiry(last_trade_or_month: str, today: dt.date | None =
     expiry = parse_contract_expiry(last_trade_or_month)
     if expiry is None:
         return None
-    comparison_day = today or dt.date.today()
+    comparison_day = today or exchange_today()
     return (expiry - comparison_day).days
 
 
@@ -187,7 +189,7 @@ def _infer_year_from_code(year_code: str, fallback_year: int | None) -> int:
 
     digit = int(year_code)
     if fallback_year is None:
-        current_year = dt.date.today().year
+        current_year = exchange_today().year
         base = (current_year // 10) * 10 + digit
         if base < current_year:
             base += 10

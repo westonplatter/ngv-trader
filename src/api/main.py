@@ -1,13 +1,12 @@
 """FastAPI application for ngtrader."""
 
 import logging
-import os
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from src.api.routers import (
@@ -34,15 +33,19 @@ from src.api.routers import (
 )
 from src.db import get_engine
 from src.services.errors import ServiceError
+from src.utils.env_vars import get_str_env
 
 logger = logging.getLogger(__name__)
 
-_env_name = os.environ.get("ENV", "dev")
-load_dotenv(f".env.{_env_name}")
+
+def _load_env_file() -> None:
+    """Fill unset variables from `.env.<ENV>`. Values already in the environment (from `op run`) win."""
+    load_dotenv(f".env.{get_str_env('ENV', 'dev')}")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _load_env_file()
     # Validate database connectivity on startup
     try:
         engine = get_engine()
