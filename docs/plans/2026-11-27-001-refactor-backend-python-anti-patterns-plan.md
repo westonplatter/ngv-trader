@@ -6,8 +6,8 @@ date: 2026-11-27
 
 # Backend Python anti-pattern cleanup - Plan
 
-**Status:** IN PROGRESS. Items 1, 5, 7, and 10 are done. Item 12 is out of scope. The
-rest are not started. Lite plan: it records
+**Status:** IN PROGRESS. Items 1, 5, 7, 8, 9, and 10 are done. Item 12 is out of scope.
+The rest are not started. Lite plan: it records
 findings from one review pass of `src/`.
 Line numbers and counts are from 2026-11-27 and are not re-verified here.
 **Source:** a dignified-python review of `src/` (94 files, about 22k lines).
@@ -148,11 +148,19 @@ midnight, in winter and summer, and checks DTE and `previous_business_day`.
 
 ### 8. Re-export `__init__.py` files
 
+**Done (2026-11-28).** Both files are now empty; `semantic/__init__.py` keeps its package
+docstring. No caller used the re-exports: `main.py` imports each router as a submodule,
+and the semantic callers import from `loader`, `resolver`, and `executor` directly.
+
 - `src/api/routers/__init__.py` and `src/services/semantic/__init__.py` re-export with
   `__all__`, so each symbol has two import paths.
 - Fix: import from the canonical module and empty the `__init__.py` files.
 
 ### 9. `global` cache in crypto
+
+**Done (2026-11-28).** `_get_fernet` is `@cache`d, and `reset_cache()` calls
+`_get_fernet.cache_clear()`. A failed key load still raises without caching. A new
+test in `tests/test_crypto.py` checks that the key set stays cached until a reset.
 
 - `src/utils/crypto.py:52,71` uses `global _cached_fernet`.
 - Fix: `@cache` on `_get_fernet`, and `reset_cache()` calls `_get_fernet.cache_clear()`.
@@ -209,7 +217,7 @@ request is sent, through `api_base_url()` in `src/services/api_notify.py`, which
 3. Item 4 (`TwsConnection` + `connect_ib`), which clears part of item 11.
 4. Item 3 (typed job payloads), built on item 4.
 5. Item 7 (date helper). Done.
-6. Items 8, 9, 10 (10 is done), the `futures.py` part of item 6, and item 11 group 2, as small PRs.
+6. Items 8, 9, 10 (done), the `futures.py` part of item 6, and item 11 group 2, as small PRs.
 7. Item 2 and the rest of item 6: do them as you touch the code. Line up item 2 with the
    ib_async v3 upgrade.
 
