@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -503,3 +505,79 @@ def test_reapplying_a_combo_does_not_requeue_the_qualify_job(db_session: Session
 
     jobs = list(db_session.execute(select(Job).where(Job.job_type == JOB_TYPE_CONTRACTS_QUALIFY_AND_SNAPSHOT)).scalars().all())
     assert len(jobs) == 1
+
+
+# Broker fetch failures are logged by call name, and the fetch is marked failed.
+
+
+@pytest.fixture
+def order_sync_logs(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
+    # Alembic's fileConfig disables loggers that exist when migrations run, so re-enable this one.
+    monkeypatch.setattr(order_sync_tws.logger, "disabled", False)
+    return caplog
+
+
+def _fetch_ib(**overrides: Any) -> IB:
+    calls: dict[str, Any] = {
+        "reqOpenOrders": lambda: None,
+        "waitOnUpdate": lambda timeout=None: None,
+        "openTrades": lambda: [],
+        "reqAllOpenOrders": lambda: [],
+        "reqCompletedOrders": lambda apiOnly=False: [],
+    }
+    calls.update(overrides)
+    return cast(IB, SimpleNamespace(**calls))
+
+
+def test_raising_broker_fetch_is_logged_with_its_call_name(order_sync_logs: pytest.LogCaptureFixture) -> None:
+    def fail(apiOnly: bool = False) -> list[Any]:
+        raise ConnectionError("Not connected")
+
+    with order_sync_logs.at_level(logging.ERROR, logger=order_sync_tws.__name__):
+        fetch = order_sync_tws._collect_recent_trades(_fetch_ib(reqCompletedOrders=fail))
+
+    assert fetch.ok is False
+    failures = [record for record in order_sync_logs.records if record.levelno == logging.ERROR]
+    assert len(failures) == 1
+    assert "reqCompletedOrders" in failures[0].getMessage()
+    assert failures[0].exc_info is not None
+
+
+def test_non_list_broker_result_is_logged_as_a_failed_fetch(order_sync_logs: pytest.LogCaptureFixture) -> None:
+    with order_sync_logs.at_level(logging.WARNING, logger=order_sync_tws.__name__):
+        fetch = order_sync_tws._collect_recent_trades(_fetch_ib(reqAllOpenOrders=lambda: None))
+
+    assert fetch.ok is False
+    assert any("reqAllOpenOrders" in record.getMessage() for record in order_sync_logs.records)
+
+
+def test_successful_broker_fetch_logs_nothing(order_sync_logs: pytest.LogCaptureFixture) -> None:
+    with order_sync_logs.at_level(logging.DEBUG, logger=order_sync_tws.__name__):
+        fetch = order_sync_tws._collect_recent_trades(_fetch_ib())
+
+    assert fetch.ok is True
+    assert order_sync_logs.records == []
+
+
+def test_raising_async_broker_fetch_is_logged_with_its_call_name(order_sync_logs: pytest.LogCaptureFixture) -> None:
+    async def empty() -> list[Any]:
+        return []
+
+    async def fail() -> list[Any]:
+        raise TimeoutError
+
+    fake_ib = cast(
+        IB,
+        SimpleNamespace(
+            reqOpenOrdersAsync=empty,
+            reqAllOpenOrdersAsync=fail,
+            reqCompletedOrdersAsync=lambda apiOnly=False: empty(),
+        ),
+    )
+    with order_sync_logs.at_level(logging.ERROR, logger=order_sync_tws.__name__):
+        fetch = asyncio.run(order_sync_tws.collect_recent_trades_async(fake_ib))
+
+    assert fetch.ok is False
+    failures = [record for record in order_sync_logs.records if record.levelno == logging.ERROR]
+    assert len(failures) == 1
+    assert "reqAllOpenOrdersAsync" in failures[0].getMessage()

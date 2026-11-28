@@ -6,6 +6,7 @@ Fetches open/recent broker orders and reconciles them into local `orders` and
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -37,6 +38,8 @@ from src.services.order_queue import (
     now_utc,
     transition_order_status,
 )
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_ORDER_SYNC_SOURCE = "broker_sync"
 _REF_LEG_FIELDS = {"symbol", "sec_type", "local_symbol", "strike", "right", "contract_expiry"}
@@ -109,15 +112,23 @@ class TradeFetch:
     ok: bool
 
 
-def _trades_from(fetch: Callable[[], Any]) -> tuple[list[Trade], bool]:
+def _trades_or_failure(call_name: str, result: object) -> tuple[list[Trade], bool]:
+    if not isinstance(result, list):
+        logger.warning("%s returned %s instead of a list; treating the fetch as failed", call_name, type(result).__name__)
+        return [], False
+    return [trade for trade in result if isinstance(trade, Trade)], True
+
+
+def _trades_from(call_name: str, fetch: Callable[[], Any]) -> tuple[list[Trade], bool]:
     """Run one broker fetch. The flag is False when it raised or returned something other than a list."""
     try:
         result = fetch()
     except Exception:
+        # Broad on purpose: ib_async raises ConnectionError, TimeoutError, and internal errors here.
+        # The False flag keeps the reconcile sweep from running on a partial fetch.
+        logger.exception("%s failed; continuing order sync without its trades", call_name)
         return [], False
-    if not isinstance(result, list):
-        return [], False
-    return [trade for trade in result if isinstance(trade, Trade)], True
+    return _trades_or_failure(call_name, result)
 
 
 def _fetch_open_trades(ib: IB) -> list[Trade]:
@@ -140,28 +151,28 @@ def _merge_trades(*groups: list[Trade]) -> list[Trade]:
 
 def _collect_recent_trades(ib: IB) -> TradeFetch:
     # This client's open orders, every API client's open orders, then completed orders.
-    open_trades, open_ok = _trades_from(lambda: _fetch_open_trades(ib))
-    all_open_trades, all_open_ok = _trades_from(ib.reqAllOpenOrders)
-    completed, completed_ok = _trades_from(lambda: ib.reqCompletedOrders(apiOnly=False))
+    open_trades, open_ok = _trades_from("reqOpenOrders", lambda: _fetch_open_trades(ib))
+    all_open_trades, all_open_ok = _trades_from("reqAllOpenOrders", ib.reqAllOpenOrders)
+    completed, completed_ok = _trades_from("reqCompletedOrders", lambda: ib.reqCompletedOrders(apiOnly=False))
     ok = open_ok and all_open_ok and completed_ok
     return TradeFetch(trades=_merge_trades(open_trades, all_open_trades, completed), ok=ok)
 
 
-async def _trades_from_async(fetch: Callable[[], Awaitable[Any]]) -> tuple[list[Trade], bool]:
+async def _trades_from_async(call_name: str, fetch: Callable[[], Awaitable[Any]]) -> tuple[list[Trade], bool]:
+    """Async twin of `_trades_from`, with the same logging and failure flag."""
     try:
         result = await fetch()
     except Exception:
+        logger.exception("%s failed; continuing order sync without its trades", call_name)
         return [], False
-    if not isinstance(result, list):
-        return [], False
-    return [trade for trade in result if isinstance(trade, Trade)], True
+    return _trades_or_failure(call_name, result)
 
 
 async def collect_recent_trades_async(ib: IB) -> TradeFetch:
     """Same fetches and merge as `_collect_recent_trades`, for use on the event loop."""
-    open_trades, open_ok = await _trades_from_async(ib.reqOpenOrdersAsync)
-    all_open_trades, all_open_ok = await _trades_from_async(ib.reqAllOpenOrdersAsync)
-    completed, completed_ok = await _trades_from_async(lambda: ib.reqCompletedOrdersAsync(apiOnly=False))
+    open_trades, open_ok = await _trades_from_async("reqOpenOrdersAsync", ib.reqOpenOrdersAsync)
+    all_open_trades, all_open_ok = await _trades_from_async("reqAllOpenOrdersAsync", ib.reqAllOpenOrdersAsync)
+    completed, completed_ok = await _trades_from_async("reqCompletedOrdersAsync", lambda: ib.reqCompletedOrdersAsync(apiOnly=False))
     ok = open_ok and all_open_ok and completed_ok
     return TradeFetch(trades=_merge_trades(open_trades, all_open_trades, completed), ok=ok)
 

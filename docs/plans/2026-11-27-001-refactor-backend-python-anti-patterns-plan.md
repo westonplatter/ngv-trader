@@ -6,7 +6,8 @@ date: 2026-11-27
 
 # Backend Python anti-pattern cleanup - Plan
 
-**Status:** NOT STARTED. Lite plan: it records findings from one review pass of `src/`.
+**Status:** IN PROGRESS. Item 1 is done; items 2-12 are not started. Lite plan: it records
+findings from one review pass of `src/`.
 Line numbers and counts are from 2026-11-27 and are not re-verified here.
 **Source:** a dignified-python review of `src/` (94 files, about 22k lines).
 **Scope:** 12 findings, in three priority tiers. Each item can ship as its own PR.
@@ -19,6 +20,14 @@ No relative imports, no `os.path`, no `Optional`/`List` typing, no bare `except:
 ## High
 
 ### 1. Swallowed IBKR errors in order sync
+
+**Done (2026-11-28).** By then the three blocks had become two helpers, `_trades_from` and
+`_trades_from_async`, which already returned an `ok=False` flag so the reconcile sweep
+skips a partial fetch. Both now take the call name and call `logger.exception` when a fetch
+raises. They also log a warning when a fetch returns something other than a list. The catch
+stays `except Exception`, as in the `intraday_sync_tws.py` example. ib_async raises
+`ConnectionError`, `TimeoutError`, and its own internal errors, and the flag keeps the
+fallback safe. Tests in `tests/test_order_sync_tws.py` cover the sync and async paths.
 
 - `src/services/order_sync_tws.py:102-125`: three `except Exception` blocks `pass` or
   reset the result to `[]` around `reqAutoOpenOrders`, `reqAllOpenOrders`, and
@@ -172,7 +181,7 @@ No relative imports, no `os.path`, no `Optional`/`List` typing, no bare `except:
 
 ## Order of work
 
-1. Item 1 (swallowed order-sync errors).
+1. Item 1 (swallowed order-sync errors). Done.
 2. Item 12 (tradebot errors) and item 5 (imports). Both are small and mechanical.
 3. Item 4 (`TwsConnection` + `connect_ib`), which clears part of item 11.
 4. Item 3 (typed job payloads), built on item 4.
