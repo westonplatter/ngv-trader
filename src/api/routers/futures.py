@@ -5,12 +5,12 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, aliased
 
+from src.api.deps import get_db
 from src.data.option_filters import get_option_filter, is_monthly_trading_class
-from src.db import get_engine
 from src.models import (
     ContractRef,
     LatestFutures,
@@ -21,6 +21,7 @@ from src.models import (
 from src.utils.time import exchange_today
 
 router = APIRouter()
+DB_SESSION_DEPENDENCY = Depends(get_db)
 
 
 def _dte(contract_expiry: str | None) -> int | None:
@@ -61,100 +62,99 @@ def get_term_structure(
     symbol: str,
     front_n: int = Query(default=6, ge=1, le=24),  # noqa: B008
     as_of: datetime | None = Query(default=None),  # noqa: B008
+    db: Session = DB_SESSION_DEPENDENCY,
 ):
-    engine = get_engine()
     symbol = symbol.upper()
 
-    with Session(engine) as session:
-        if as_of is None:
-            # Default path: use latest_futures
-            stmt = (
-                select(ContractRef, LatestFutures)
-                .outerjoin(LatestFutures, LatestFutures.con_id == ContractRef.con_id)
-                .where(
-                    ContractRef.symbol == symbol,
-                    ContractRef.sec_type == "FUT",
-                    ContractRef.is_active.is_(True),
-                )
-                .order_by(ContractRef.contract_expiry.asc())
-                .limit(front_n)
+    if as_of is None:
+        # Default path: use latest_futures
+        stmt = (
+            select(ContractRef, LatestFutures)
+            .outerjoin(LatestFutures, LatestFutures.con_id == ContractRef.con_id)
+            .where(
+                ContractRef.symbol == symbol,
+                ContractRef.sec_type == "FUT",
+                ContractRef.is_active.is_(True),
             )
-            rows = session.execute(stmt).all()
+            .order_by(ContractRef.contract_expiry.asc())
+            .limit(front_n)
+        )
+        rows = db.execute(stmt).all()
 
-            return [
-                {
-                    "con_id": c.con_id,
-                    "symbol": c.symbol,
-                    "local_symbol": c.local_symbol,
-                    "display_name": _display_name(c.symbol, c.contract_month, c.sec_type),
-                    "contract_expiry": c.contract_expiry,
-                    "contract_month": c.contract_month,
-                    "dte": _dte(c.contract_expiry),
-                    "bid": lf.bid if lf else None,
-                    "ask": lf.ask if lf else None,
-                    "last": lf.last if lf else None,
-                    "close": lf.close if lf else None,
-                    "volume": lf.volume if lf else None,
-                    "open_interest": lf.open_interest if lf else None,
-                    "observed_at": lf.market_ts.isoformat() if lf and lf.market_ts else None,
-                }
-                for c, lf in rows
-            ]
-        else:
-            # as_of path: use ts_futures history
-            # Subquery to get the latest ts row per con_id <= as_of
-            subq = (
-                select(
-                    TsFutures.con_id,
-                    func.max(TsFutures.market_ts).label("max_ts"),
-                )
-                .where(TsFutures.market_ts <= as_of)
-                .group_by(TsFutures.con_id)
-                .subquery()
+        return [
+            {
+                "con_id": c.con_id,
+                "symbol": c.symbol,
+                "local_symbol": c.local_symbol,
+                "display_name": _display_name(c.symbol, c.contract_month, c.sec_type),
+                "contract_expiry": c.contract_expiry,
+                "contract_month": c.contract_month,
+                "dte": _dte(c.contract_expiry),
+                "bid": lf.bid if lf else None,
+                "ask": lf.ask if lf else None,
+                "last": lf.last if lf else None,
+                "close": lf.close if lf else None,
+                "volume": lf.volume if lf else None,
+                "open_interest": lf.open_interest if lf else None,
+                "observed_at": lf.market_ts.isoformat() if lf and lf.market_ts else None,
+            }
+            for c, lf in rows
+        ]
+    else:
+        # as_of path: use ts_futures history
+        # Subquery to get the latest ts row per con_id <= as_of
+        subq = (
+            select(
+                TsFutures.con_id,
+                func.max(TsFutures.market_ts).label("max_ts"),
             )
+            .where(TsFutures.market_ts <= as_of)
+            .group_by(TsFutures.con_id)
+            .subquery()
+        )
 
-            stmt = (
-                select(ContractRef, TsFutures)
-                .outerjoin(
-                    subq,
-                    subq.c.con_id == ContractRef.con_id,
-                )
-                .outerjoin(
-                    TsFutures,
-                    and_(
-                        TsFutures.con_id == subq.c.con_id,
-                        TsFutures.market_ts == subq.c.max_ts,
-                    ),
-                )
-                .where(
-                    ContractRef.symbol == symbol,
-                    ContractRef.sec_type == "FUT",
-                    ContractRef.is_active.is_(True),
-                )
-                .order_by(ContractRef.contract_expiry.asc())
-                .limit(front_n)
+        stmt = (
+            select(ContractRef, TsFutures)
+            .outerjoin(
+                subq,
+                subq.c.con_id == ContractRef.con_id,
             )
-            rows = session.execute(stmt).all()
+            .outerjoin(
+                TsFutures,
+                and_(
+                    TsFutures.con_id == subq.c.con_id,
+                    TsFutures.market_ts == subq.c.max_ts,
+                ),
+            )
+            .where(
+                ContractRef.symbol == symbol,
+                ContractRef.sec_type == "FUT",
+                ContractRef.is_active.is_(True),
+            )
+            .order_by(ContractRef.contract_expiry.asc())
+            .limit(front_n)
+        )
+        rows = db.execute(stmt).all()
 
-            return [
-                {
-                    "con_id": c.con_id,
-                    "symbol": c.symbol,
-                    "local_symbol": c.local_symbol,
-                    "display_name": _display_name(c.symbol, c.contract_month, c.sec_type),
-                    "contract_expiry": c.contract_expiry,
-                    "contract_month": c.contract_month,
-                    "dte": _dte(c.contract_expiry),
-                    "bid": ts.bid if ts else None,
-                    "ask": ts.ask if ts else None,
-                    "last": ts.last if ts else None,
-                    "close": ts.close if ts else None,
-                    "volume": ts.volume if ts else None,
-                    "open_interest": ts.open_interest if ts else None,
-                    "observed_at": ts.market_ts.isoformat() if ts and ts.market_ts else None,
-                }
-                for c, ts in rows
-            ]
+        return [
+            {
+                "con_id": c.con_id,
+                "symbol": c.symbol,
+                "local_symbol": c.local_symbol,
+                "display_name": _display_name(c.symbol, c.contract_month, c.sec_type),
+                "contract_expiry": c.contract_expiry,
+                "contract_month": c.contract_month,
+                "dte": _dte(c.contract_expiry),
+                "bid": ts.bid if ts else None,
+                "ask": ts.ask if ts else None,
+                "last": ts.last if ts else None,
+                "close": ts.close if ts else None,
+                "volume": ts.volume if ts else None,
+                "open_interest": ts.open_interest if ts else None,
+                "observed_at": ts.market_ts.isoformat() if ts and ts.market_ts else None,
+            }
+            for c, ts in rows
+        ]
 
 
 def _build_options_query(  # noqa: PLR0913 — one parameter per optional query filter
@@ -246,10 +246,10 @@ def get_chain(  # noqa: PLR0913 — FastAPI route; each query parameter is an ar
     right: str | None = Query(default=None),
     dte_gte: int | None = Query(default=None),
     dte_lte: int | None = Query(default=None),
+    db: Session = DB_SESSION_DEPENDENCY,
 ):
     """Return option chain catalog from option_chain_meta, enriched with
     pricing data from qualified contracts where available."""
-    engine = get_engine()
     symbol = symbol.upper()
 
     # Query chain metadata, LEFT JOIN to ContractRef + LatestFuturesOptions
@@ -297,40 +297,39 @@ def get_chain(  # noqa: PLR0913 — FastAPI route; each query parameter is an ar
         OptionChainMeta.strike.asc(),
     )
 
-    with Session(engine) as session:
-        rows = session.execute(stmt).all()
-        return [
-            {
-                "symbol": meta.symbol,
-                "trading_class": meta.trading_class,
-                "expiration": meta.expiration,
-                "strike": meta.strike,
-                "right": meta.right,
-                "dte": _dte(meta.expiration),
-                "underlying_con_id": meta.underlying_con_id,
-                "exchange": meta.exchange,
-                "sec_type": meta.sec_type,
-                "con_id": con_id,
-                "display_name": _display_name(
-                    meta.symbol,
-                    None,
-                    meta.sec_type,
-                    strike=meta.strike,
-                    right=meta.right,
-                    trading_class=meta.trading_class,
-                    contract_expiry=meta.expiration,
-                ),
-                "bid": lo.bid if lo else None,
-                "ask": lo.ask if lo else None,
-                "last": lo.last if lo else None,
-                "iv": lo.iv if lo else None,
-                "delta": lo.delta if lo else None,
-                "is_monthly": is_monthly_trading_class(meta.symbol, meta.trading_class),
-                "und_price": lo.und_price if lo else None,
-                "observed_at": lo.market_ts.isoformat() if lo and lo.market_ts else None,
-            }
-            for meta, con_id, lo in rows
-        ]
+    rows = db.execute(stmt).all()
+    return [
+        {
+            "symbol": meta.symbol,
+            "trading_class": meta.trading_class,
+            "expiration": meta.expiration,
+            "strike": meta.strike,
+            "right": meta.right,
+            "dte": _dte(meta.expiration),
+            "underlying_con_id": meta.underlying_con_id,
+            "exchange": meta.exchange,
+            "sec_type": meta.sec_type,
+            "con_id": con_id,
+            "display_name": _display_name(
+                meta.symbol,
+                None,
+                meta.sec_type,
+                strike=meta.strike,
+                right=meta.right,
+                trading_class=meta.trading_class,
+                contract_expiry=meta.expiration,
+            ),
+            "bid": lo.bid if lo else None,
+            "ask": lo.ask if lo else None,
+            "last": lo.last if lo else None,
+            "iv": lo.iv if lo else None,
+            "delta": lo.delta if lo else None,
+            "is_monthly": is_monthly_trading_class(meta.symbol, meta.trading_class),
+            "und_price": lo.und_price if lo else None,
+            "observed_at": lo.market_ts.isoformat() if lo and lo.market_ts else None,
+        }
+        for meta, con_id, lo in rows
+    ]
 
 
 @router.get("/futures/{symbol}/options")
@@ -343,8 +342,8 @@ def get_options(  # noqa: PLR0913 — FastAPI route; each query parameter is an 
     right: str | None = Query(default=None),
     dte_gte: int | None = Query(default=None),
     dte_lte: int | None = Query(default=None),
+    db: Session = DB_SESSION_DEPENDENCY,
 ):
-    engine = get_engine()
     symbol = symbol.upper()
 
     stmt = _build_options_query(
@@ -358,31 +357,28 @@ def get_options(  # noqa: PLR0913 — FastAPI route; each query parameter is an 
         dte_lte,
     )
 
-    with Session(engine) as session:
-        rows = session.execute(stmt).all()
-        return [_format_option_row(c, lo) for c, lo in rows]
+    rows = db.execute(stmt).all()
+    return [_format_option_row(c, lo) for c, lo in rows]
 
 
 @router.get("/futures/{symbol}/option-filter")
-def get_option_filter_params(symbol: str):
+def get_option_filter_params(symbol: str, db: Session = DB_SESSION_DEPENDENCY):
     """Return computed option filter params for a symbol (strike bounds from DB prices + config)."""
-    engine = get_engine()
     symbol = symbol.upper()
     filt = get_option_filter(symbol)
 
     # Get front FUT prices from DB
-    with Session(engine) as session:
-        fut_rows = session.execute(
-            select(ContractRef.con_id, LatestFutures.last, LatestFutures.close)
-            .join(LatestFutures, LatestFutures.con_id == ContractRef.con_id)
-            .where(
-                ContractRef.symbol == symbol,
-                ContractRef.sec_type == "FUT",
-                ContractRef.is_active.is_(True),
-            )
-            .order_by(ContractRef.contract_expiry.asc())
-            .limit(1)
-        ).first()
+    fut_rows = db.execute(
+        select(ContractRef.con_id, LatestFutures.last, LatestFutures.close)
+        .join(LatestFutures, LatestFutures.con_id == ContractRef.con_id)
+        .where(
+            ContractRef.symbol == symbol,
+            ContractRef.sec_type == "FUT",
+            ContractRef.is_active.is_(True),
+        )
+        .order_by(ContractRef.contract_expiry.asc())
+        .limit(1)
+    ).first()
 
     fut_price = None
     if fut_rows:
@@ -433,8 +429,8 @@ def get_vol_surface(  # noqa: PLR0913 — FastAPI route; each query parameter is
     dte_lte: int | None = Query(default=None),
     expiry_start: str | None = Query(default=None),
     expiry_end: str | None = Query(default=None),
+    db: Session = DB_SESSION_DEPENDENCY,
 ):
-    engine = get_engine()
     symbol = symbol.upper()
 
     stmt = _build_options_query(
@@ -453,6 +449,5 @@ def get_vol_surface(  # noqa: PLR0913 — FastAPI route; each query parameter is
     if expiry_end is not None:
         stmt = stmt.where(ContractRef.contract_expiry <= expiry_end.replace("-", ""))
 
-    with Session(engine) as session:
-        rows = session.execute(stmt).all()
-        return [_format_option_row(c, lo) for c, lo in rows]
+    rows = db.execute(stmt).all()
+    return [_format_option_row(c, lo) for c, lo in rows]

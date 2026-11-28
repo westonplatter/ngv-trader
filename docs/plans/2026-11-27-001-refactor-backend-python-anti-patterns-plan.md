@@ -6,8 +6,8 @@ date: 2026-11-27
 
 # Backend Python anti-pattern cleanup - Plan
 
-**Status:** IN PROGRESS. Items 1, 5, 7, 8, 9, and 10 are done. Item 12 is out of scope.
-The rest are not started. Lite plan: it records
+**Status:** IN PROGRESS. Items 1, 5, 7, 8, 9, and 10 are done, and so is the `futures.py`
+part of item 6. Item 12 is out of scope. The rest are not started. Lite plan: it records
 findings from one review pass of `src/`.
 Line numbers and counts are from 2026-11-27 and are not re-verified here.
 **Source:** a dignified-python review of `src/` (94 files, about 22k lines).
@@ -118,6 +118,12 @@ handler's service function on its source module now patch it on `src.workers.job
 
 ### 6. Routers hold domain logic
 
+**`futures.py` part done (2026-11-28).** All five routes take
+`db: Session = DB_SESSION_DEPENDENCY` like the other routers, so `futures.py` no longer
+opens its own sessions. `tests/test_futures_api.py` now covers term-structure and
+options through the test session. The `trade_groups.py` and `trades.py` moves are still
+open: do them when a feature next touches each router.
+
 - `src/api/routers/trade_groups.py` (1,513 lines, 31 queries, 9 commits) and
   `src/api/routers/trades.py` (953 lines, 24 queries).
 - `src/api/routers/futures.py` opens `Session(get_engine())` 5 times. All other
@@ -217,7 +223,7 @@ request is sent, through `api_base_url()` in `src/services/api_notify.py`, which
 3. Item 4 (`TwsConnection` + `connect_ib`), which clears part of item 11.
 4. Item 3 (typed job payloads), built on item 4.
 5. Item 7 (date helper). Done.
-6. Items 8, 9, 10 (done), the `futures.py` part of item 6, and item 11 group 2, as small PRs.
+6. Items 8, 9, 10, the `futures.py` part of item 6 (all done), and item 11 group 2, as small PRs.
 7. Item 2 and the rest of item 6: do them as you touch the code. Line up item 2 with the
    ib_async v3 upgrade.
 
