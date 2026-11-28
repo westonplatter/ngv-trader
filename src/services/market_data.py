@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from src.data.option_filters import get_option_filter
 from src.models import (
     ContractRef,
     LatestFutures,
@@ -381,8 +382,6 @@ def fetch_futures_options(  # noqa: PLR0913 — public job entry point; connecti
 
     # Default modulus from option_filters config if not provided
     if modulus_eq is None:
-        from src.data.option_filters import get_option_filter
-
         filt = get_option_filter(symbol)
         modulus_eq = filt.get("modulus_eq")
 

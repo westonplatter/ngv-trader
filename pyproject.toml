@@ -65,6 +65,7 @@ select = [
   "PLR0912", # too-many-branches
   "PLR0913", # too-many-arguments
   "PLR0915", # too-many-statements
+  "PLC0415", # import-outside-top-level: imports go at the top unless a comment explains why
 ]
 
 [tool.ruff.lint.mccabe]
@@ -77,4 +78,7 @@ max-branches = 8
 max-returns = 5
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["PLR0915", "PLR0913"]
+"tests/**" = ["PLR0915", "PLR0913", "PLC0415"]
+"scripts/**" = ["PLC0415"]
+# Out of scope for the import cleanup; its three local imports stay for now.
+"src/services/tradebot_agent.py" = ["PLC0415"]

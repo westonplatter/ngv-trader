@@ -134,8 +134,6 @@ def sync_contracts_with_ib(
 
             # Mark contracts for this spec that were NOT returned as inactive
             if spec_con_ids:
-                from sqlalchemy import update
-
                 session.execute(
                     update(ContractRef)
                     .where(

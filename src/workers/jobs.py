@@ -15,11 +15,18 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
+from defusedxml import ElementTree as ET
 from ib_async import IB, Contract, Future
+from ngv_reports_ibkr.custom_flex_report import CustomFlexReport
+from ngv_reports_ibkr.flex_client import DateRange, FlexClientError
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from src.models import Job
+from src.data.exchanges import resolve_exchange
+from src.models import ContractRef, Job
+from src.services.contract_sync import sync_activated_products_with_ib, sync_contracts_with_ib, sync_futures_chain
+from src.services.flex_client_factory import MAX_STATEMENT_CHECKS, RECHECK_DELAY_SECONDS, first_check_delay_seconds, make_flex_client
 from src.services.flex_credentials import (
     RATE_LIMIT_ERROR_CODE,
     RATE_LIMIT_PAUSE_SECONDS,
@@ -31,6 +38,7 @@ from src.services.flex_credentials import (
     mark_used,
     pause_token,
 )
+from src.services.intraday_sync_tws import run_intraday_sync
 from src.services.jobs import (
     JOB_TYPE_CONTRACTS_CHAIN_SYNC,
     JOB_TYPE_CONTRACTS_QUALIFY_AND_SNAPSHOT,
@@ -51,7 +59,18 @@ from src.services.jobs import (
     JOB_TYPE_WATCHLIST_ADD_INSTRUMENT,
     JOB_TYPE_WATCHLIST_QUOTES_REFRESH,
     JobDeferred,
+    enqueue_job,
+    now_utc,
 )
+from src.services.market_data import fetch_futures_options, fetch_futures_prices, fetch_snapshot
+from src.services.option_metrics_sync_tws import run_option_metrics_sync
+from src.services.order_sync_tws import sync_orders_with_ib
+from src.services.position_sync_flexquery import sync_flex_positions
+from src.services.position_sync_tws import sync_positions_with_ib
+from src.services.trade_sync_flexquery import previous_business_day, sync_flex_trades
+from src.services.trade_sync_tws import sync_trades_with_ib
+from src.services.watchlist_instrument_sync import fetch_and_add_instrument_with_ib
+from src.services.watchlist_quotes import refresh_watch_list_quotes_with_ib
 from src.utils.env_vars import get_int_env
 
 
@@ -144,8 +163,6 @@ def resolve_tws_connection(
 
 
 def handle_positions_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.position_sync_tws import sync_positions_with_ib
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=31)
     ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
@@ -186,8 +203,6 @@ def _contract_spec_from_payload(raw: dict) -> Contract:
 
 
 def handle_contracts_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.contract_sync import sync_contracts_with_ib
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=32)
 
@@ -208,8 +223,6 @@ def handle_contracts_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> d
 
 
 def handle_watchlist_add_instrument(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.watchlist_instrument_sync import fetch_and_add_instrument_with_ib
-
     payload = job.payload or {}
 
     watch_list_id = payload.get("watch_list_id")
@@ -283,8 +296,6 @@ def _resolve_quotes_connection(payload: dict) -> tuple[str, int, int, float]:
 
 
 def handle_watchlist_quotes_refresh(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.watchlist_quotes import refresh_watch_list_quotes_with_ib
-
     payload = job.payload or {}
     watch_list_id = payload.get("watch_list_id")
     if not isinstance(watch_list_id, int):
@@ -304,8 +315,6 @@ ORDER_FETCH_SYNC_CLIENT_ID = 42
 
 
 def handle_order_fetch_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.order_sync_tws import sync_orders_with_ib
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=ORDER_FETCH_SYNC_CLIENT_ID)
     ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
@@ -320,8 +329,6 @@ def handle_order_fetch_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) ->
 
 
 def handle_trades_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.trade_sync_tws import sync_trades_with_ib
-
     payload = job.payload or {}
     lookback_days_raw = payload.get("lookback_days")
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=33)
@@ -354,8 +361,6 @@ def _flexquery_window(payload: dict, default_days: int = 7) -> tuple[date, date]
     ``default_days=0`` yields that single day, which is what an end-of-day
     position snapshot wants.
     """
-    from src.services.trade_sync_flexquery import previous_business_day
-
     if "start_date" in payload and "end_date" in payload:
         return (
             date.fromisoformat(payload["start_date"]),
@@ -375,8 +380,6 @@ def _fan_out_flexquery(job: Job, engine: Engine, initiate_job_type: str, default
     separate jobs now, so a worker slot is never held open sleeping through
     statement generation.
     """
-    from src.services.jobs import enqueue_job
-
     payload = job.payload or {}
     filter_account = payload.get("account_code")
     filter_token_id = payload.get("token_id")
@@ -426,14 +429,6 @@ def _initiate_flexquery_request(job: Job, engine: Engine, fetch_job_type: str) -
     pile up into the `1025: Too many failed attempts` lockout that repeated
     SendRequests cause.
     """
-    from ngv_reports_ibkr.flex_client import DateRange, FlexClientError
-
-    from src.services.flex_client_factory import (
-        first_check_delay_seconds,
-        make_flex_client,
-    )
-    from src.services.jobs import enqueue_job, now_utc
-
     payload = job.payload or {}
     token_id = payload.get("token_id")
     if token_id is None:
@@ -524,16 +519,6 @@ def _collect_flexquery_report(
     budget that exists for real failures. ``sync_account`` is what differs
     between trades and positions; everything around it is identical.
     """
-    from defusedxml import ElementTree as ET
-    from ngv_reports_ibkr.custom_flex_report import CustomFlexReport
-    from ngv_reports_ibkr.flex_client import FlexClientError
-
-    from src.services.flex_client_factory import (
-        MAX_STATEMENT_CHECKS,
-        RECHECK_DELAY_SECONDS,
-        make_flex_client,
-    )
-
     payload = job.payload or {}
     reference_code = payload.get("reference_code")
     token_id = payload.get("token_id")
@@ -598,20 +583,14 @@ def _collect_flexquery_report(
 
 def handle_trades_sync_flexquery(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     """Entrypoint: fan out trade sync to one initiate_request per active token."""
-    from src.services.jobs import JOB_TYPE_TRADES_FLEXQUERY_INITIATE_REQUEST
-
     return _fan_out_flexquery(job, engine, JOB_TYPE_TRADES_FLEXQUERY_INITIATE_REQUEST)
 
 
 def handle_trades_flexquery_initiate_request(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.jobs import JOB_TYPE_TRADES_FLEXQUERY_FETCH_REPORT
-
     return _initiate_flexquery_request(job, engine, JOB_TYPE_TRADES_FLEXQUERY_FETCH_REPORT)
 
 
 def handle_trades_flexquery_fetch_report(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.trade_sync_flexquery import sync_flex_trades
-
     def _sync(account_id: str, report: Any, credential: FlexCredential, start_date: date, end_date: date) -> dict:
         return sync_flex_trades(
             engine=engine,
@@ -626,14 +605,10 @@ def handle_trades_flexquery_fetch_report(job: Job, engine: Engine, ib_pool: IBSe
 
 
 def handle_positions_flexquery_initiate_request(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.jobs import JOB_TYPE_POSITIONS_FLEXQUERY_FETCH_REPORT
-
     return _initiate_flexquery_request(job, engine, JOB_TYPE_POSITIONS_FLEXQUERY_FETCH_REPORT)
 
 
 def handle_positions_flexquery_fetch_report(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.position_sync_flexquery import sync_flex_positions
-
     def _sync(account_id: str, report: Any, credential: FlexCredential, start_date: date, end_date: date) -> dict:
         result = sync_flex_positions(
             engine=engine,
@@ -659,22 +634,16 @@ def handle_positions_sync_flexquery(job: Job, engine: Engine, ib_pool: IBSession
     Positions are an end-of-day snapshot, so the default window is the single
     previous business day rather than the trailing span trades use.
     """
-    from src.services.jobs import JOB_TYPE_POSITIONS_FLEXQUERY_INITIATE_REQUEST
-
     return _fan_out_flexquery(job, engine, JOB_TYPE_POSITIONS_FLEXQUERY_INITIATE_REQUEST, default_days=0)
 
 
 def handle_contracts_chain_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.contract_sync import sync_futures_chain
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=32)
 
     symbol = payload.get("symbol", "CL")
     exchange = payload.get("exchange")
     if not exchange:
-        from src.data.exchanges import resolve_exchange
-
         exchange = resolve_exchange(symbol, "FUT")
     currency = payload.get("currency", "USD")
     front_n = payload.get("front_n", 6)
@@ -695,8 +664,6 @@ def handle_contracts_chain_sync(job: Job, engine: Engine, ib_pool: IBSessionPool
 
 
 def handle_market_data_futures_prices(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.market_data import fetch_futures_prices
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=35)
 
@@ -717,8 +684,6 @@ def handle_market_data_futures_prices(job: Job, engine: Engine, ib_pool: IBSessi
 
 
 def handle_market_data_futures_options(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.market_data import fetch_futures_options
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=36)
 
@@ -744,8 +709,6 @@ def handle_market_data_futures_options(job: Job, engine: Engine, ib_pool: IBSess
 
 
 def handle_market_data_snapshot(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.market_data import fetch_snapshot
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=37)
 
@@ -767,18 +730,11 @@ def handle_market_data_snapshot(job: Job, engine: Engine, ib_pool: IBSessionPool
 
 def handle_contracts_qualify_and_snapshot(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     """Qualify a single option contract and fetch its price in one shot."""
-    from ib_async import Contract
-
-    from src.services.contract_sync import sync_contracts_with_ib
-    from src.services.market_data import fetch_snapshot
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=38)
 
     con_ids = payload.get("con_ids")
     if isinstance(con_ids, list) and con_ids:
-        from src.services.contract_sync import sync_contracts_with_ib
-
         ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
         return {"sync": sync_contracts_with_ib(engine=engine, ib=ib, specs=[Contract(conId=int(con_id)) for con_id in con_ids]), "snapshot": {}}
 
@@ -813,11 +769,6 @@ def handle_contracts_qualify_and_snapshot(job: Job, engine: Engine, ib_pool: IBS
     snapshot_result = {}
     if sync_result.get("unique_con_ids", 0) > 0:
         # Find the con_id we just qualified
-        from sqlalchemy import select
-        from sqlalchemy.orm import Session
-
-        from src.models import ContractRef
-
         with Session(engine) as session:
             row = session.execute(
                 select(ContractRef.con_id).where(
@@ -849,8 +800,6 @@ def handle_contracts_qualify_and_snapshot(job: Job, engine: Engine, ib_pool: IBS
 
 
 def handle_contracts_sync_activated(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    from src.services.contract_sync import sync_activated_products_with_ib
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=39)
 
@@ -863,8 +812,6 @@ def handle_contracts_sync_activated(job: Job, engine: Engine, ib_pool: IBSession
 
 def handle_intraday_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     """Run the intraday TWS overlay sync: positions + marks + today's fills."""
-    from src.services.intraday_sync_tws import run_intraday_sync
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=40)
     ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
@@ -877,8 +824,6 @@ def handle_option_metrics_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionP
     Separate from ``handle_intraday_sync_tws`` (the real-time mark fetch) so the
     two run independently and never clobber each other's columns.
     """
-    from src.services.option_metrics_sync_tws import run_option_metrics_sync
-
     payload = job.payload or {}
     host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=41)
     ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)

@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+import math
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Query
-from sqlalchemy import and_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, func, select
+from sqlalchemy.orm import Session, aliased
 
+from src.data.option_filters import get_option_filter, is_monthly_trading_class
 from src.db import get_engine
 from src.models import (
     ContractRef,
     LatestFutures,
     LatestFuturesOptions,
+    OptionChainMeta,
     TsFutures,
 )
 
@@ -99,8 +102,6 @@ def get_term_structure(
         else:
             # as_of path: use ts_futures history
             # Subquery to get the latest ts row per con_id <= as_of
-            from sqlalchemy import func
-
             subq = (
                 select(
                     TsFutures.con_id,
@@ -181,8 +182,6 @@ def _build_options_query(  # noqa: PLR0913 — one parameter per optional query 
 
     if underlying_month is not None:
         # Join to the parent FUT contract to filter by its contract_month
-        from sqlalchemy.orm import aliased
-
         parent = aliased(ContractRef)
         stmt = stmt.join(parent, parent.con_id == ContractRef.underlying_con_id).where(parent.contract_month == underlying_month)
 
@@ -196,13 +195,9 @@ def _build_options_query(  # noqa: PLR0913 — one parameter per optional query 
     if dte_gte is not None or dte_lte is not None:
         date.today().strftime("%Y%m%d")
         if dte_gte is not None:
-            from datetime import timedelta
-
             min_expiry = (date.today() + timedelta(days=dte_gte)).strftime("%Y%m%d")
             stmt = stmt.where(ContractRef.contract_expiry >= min_expiry)
         if dte_lte is not None:
-            from datetime import timedelta
-
             max_expiry = (date.today() + timedelta(days=dte_lte)).strftime("%Y%m%d")
             stmt = stmt.where(ContractRef.contract_expiry <= max_expiry)
 
@@ -254,11 +249,6 @@ def get_chain(  # noqa: PLR0913 — FastAPI route; each query parameter is an ar
 ):
     """Return option chain catalog from option_chain_meta, enriched with
     pricing data from qualified contracts where available."""
-    from datetime import timedelta
-
-    from src.data.option_filters import is_monthly_trading_class
-    from src.models import OptionChainMeta
-
     engine = get_engine()
     symbol = symbol.upper()
 
@@ -376,9 +366,6 @@ def get_options(  # noqa: PLR0913 — FastAPI route; each query parameter is an 
 @router.get("/futures/{symbol}/option-filter")
 def get_option_filter_params(symbol: str):
     """Return computed option filter params for a symbol (strike bounds from DB prices + config)."""
-    from src.data.option_filters import get_option_filter
-    from src.models import LatestFutures
-
     engine = get_engine()
     symbol = symbol.upper()
     filt = get_option_filter(symbol)
@@ -418,12 +405,8 @@ def get_option_filter_params(symbol: str):
     # Round to modulus if set
     modulus = filt.get("modulus_eq")
     if modulus and strike_gte is not None:
-        import math
-
         strike_gte = math.ceil(strike_gte / modulus) * modulus
     if modulus and strike_lte is not None:
-        import math
-
         strike_lte = math.floor(strike_lte / modulus) * modulus
 
     return {
