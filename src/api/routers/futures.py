@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Query
 from sqlalchemy import and_, func, select
@@ -18,6 +18,7 @@ from src.models import (
     OptionChainMeta,
     TsFutures,
 )
+from src.utils.time import exchange_today
 
 router = APIRouter()
 
@@ -27,7 +28,7 @@ def _dte(contract_expiry: str | None) -> int | None:
         return None
     try:
         exp = datetime.strptime(contract_expiry, "%Y%m%d").date()
-        return (exp - date.today()).days
+        return (exp - exchange_today()).days
     except ValueError:
         return None
 
@@ -193,12 +194,11 @@ def _build_options_query(  # noqa: PLR0913 — one parameter per optional query 
         stmt = stmt.where(ContractRef.right == right.upper())
 
     if dte_gte is not None or dte_lte is not None:
-        date.today().strftime("%Y%m%d")
         if dte_gte is not None:
-            min_expiry = (date.today() + timedelta(days=dte_gte)).strftime("%Y%m%d")
+            min_expiry = (exchange_today() + timedelta(days=dte_gte)).strftime("%Y%m%d")
             stmt = stmt.where(ContractRef.contract_expiry >= min_expiry)
         if dte_lte is not None:
-            max_expiry = (date.today() + timedelta(days=dte_lte)).strftime("%Y%m%d")
+            max_expiry = (exchange_today() + timedelta(days=dte_lte)).strftime("%Y%m%d")
             stmt = stmt.where(ContractRef.contract_expiry <= max_expiry)
 
     stmt = stmt.order_by(ContractRef.contract_expiry.asc(), ContractRef.strike.asc())
@@ -286,10 +286,10 @@ def get_chain(  # noqa: PLR0913 — FastAPI route; each query parameter is an ar
     # Default to filtering out expired options (DTE < 0)
     if dte_gte is None:
         dte_gte = 0
-    min_expiry = (date.today() + timedelta(days=dte_gte)).strftime("%Y%m%d")
+    min_expiry = (exchange_today() + timedelta(days=dte_gte)).strftime("%Y%m%d")
     stmt = stmt.where(OptionChainMeta.expiration >= min_expiry)
     if dte_lte is not None:
-        max_expiry = (date.today() + timedelta(days=dte_lte)).strftime("%Y%m%d")
+        max_expiry = (exchange_today() + timedelta(days=dte_lte)).strftime("%Y%m%d")
         stmt = stmt.where(OptionChainMeta.expiration <= max_expiry)
 
     stmt = stmt.order_by(

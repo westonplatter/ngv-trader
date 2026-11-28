@@ -26,6 +26,7 @@ from src.services.cl_contracts import (
 )
 from src.services.order_mutations import OrderCreateInput, normalize_order_create_input
 from src.services.position_sync_flexquery import _resolve_as_of_date
+from src.utils.time import exchange_today
 from src.workers import jobs
 
 # ---------------------------------------------------------------------------
@@ -70,7 +71,7 @@ def test_normalize_contract_month_input_rejects(raw: str, message: str) -> None:
 
 
 def _fut_detail(local_symbol: str, days_out: int, sec_type: str = "FUT") -> Any:
-    expiry = (dt.date.today() + dt.timedelta(days=days_out)).strftime("%Y%m%d")
+    expiry = (exchange_today() + dt.timedelta(days=days_out)).strftime("%Y%m%d")
     contract = SimpleNamespace(
         secType=sec_type,
         lastTradeDateOrContractMonth=expiry,

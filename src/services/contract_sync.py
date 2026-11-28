@@ -27,6 +27,7 @@ from src.services.cl_contracts import (
     infer_contract_month_from_local_symbol,
     parse_contract_expiry,
 )
+from src.utils.time import exchange_today
 
 logger = logging.getLogger(__name__)
 
@@ -394,7 +395,7 @@ def _unexpired_expirations(expirations: list[str], today: date) -> list[str]:
 
 def _build_chain_meta_rows(run: _ChainSyncRun, chain_info: list[dict], front_fut_con_ids: set[int]) -> list[dict]:
     """Step 4a: expand each front-FUT chain into one option_chain_meta row per expiration, right and strike."""
-    today = date.today()
+    today = exchange_today()
 
     meta_rows: list[dict] = []
     for info in chain_info:

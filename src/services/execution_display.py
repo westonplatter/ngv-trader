@@ -9,11 +9,11 @@ from the local symbol itself.
 from __future__ import annotations
 
 import re
-from datetime import datetime
 
 from src.models import ContractRef
 from src.services.cl_contracts import infer_contract_month_from_local_symbol
 from src.utils.contract_display import contract_display_name
+from src.utils.time import exchange_today
 
 _MONTH_CODE_TO_MONTH = {
     "F": 1,
@@ -45,7 +45,7 @@ def _parse_local_symbol_contract_month(local_symbol: str | None) -> str | None:
     if len(year_code) == 2:
         year = 2000 + int(year_code)
     else:
-        current_year = datetime.now().year
+        current_year = exchange_today().year
         decade = (current_year // 10) * 10
         digit = int(year_code)
         candidates = [decade - 10 + digit, decade + digit, decade + 10 + digit]
