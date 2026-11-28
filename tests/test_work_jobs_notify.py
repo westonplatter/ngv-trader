@@ -12,7 +12,6 @@ import pytest
 from sqlalchemy.engine import Engine
 
 from src.models import Job
-from src.services import order_sync_tws
 from src.services.jobs import (
     JOB_TYPE_ORDER_FETCH_SYNC,
     JOB_TYPE_POSITIONS_SYNC_FLEXQUERY,
@@ -97,7 +96,7 @@ class _FakePool:
 def _run_handler(monkeypatch: pytest.MonkeyPatch, payload: dict) -> dict[str, Any]:
     pool = _FakePool()
     monkeypatch.setattr(
-        order_sync_tws,
+        worker_jobs,
         "sync_orders_with_ib",
         lambda engine, *, ib: {"fetched_trades_count": 0, "created_order_ids": [], "updated_order_ids": []},
     )

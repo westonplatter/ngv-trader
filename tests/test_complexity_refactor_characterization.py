@@ -405,7 +405,7 @@ def _specs_for(monkeypatch: pytest.MonkeyPatch, payload: dict[str, Any]) -> list
         captured["specs"] = specs
         return {"ok": True}
 
-    monkeypatch.setattr(contract_sync, "sync_contracts_with_ib", fake_sync)
+    monkeypatch.setattr(jobs, "sync_contracts_with_ib", fake_sync)
     monkeypatch.setenv("BROKER_TWS_PORT", "4002")
     job = SimpleNamespace(payload=payload)
     assert jobs.handle_contracts_sync(job, object(), _FakePool()) == {"ok": True}  # type: ignore[arg-type]
@@ -443,12 +443,10 @@ def test_contracts_sync_requires_an_exchange(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def _quotes_connection(monkeypatch: pytest.MonkeyPatch, payload: dict[str, Any]) -> dict[str, Any]:
-    from src.services import watchlist_quotes
-
     def fake_refresh(*, engine: Any, watch_list_id: int, ib: Any) -> dict:
         return {"watch_list_id": watch_list_id, "ib": ib}
 
-    monkeypatch.setattr(watchlist_quotes, "refresh_watch_list_quotes_with_ib", fake_refresh)
+    monkeypatch.setattr(jobs, "refresh_watch_list_quotes_with_ib", fake_refresh)
     pool = _FakePool()
     result = jobs.handle_watchlist_quotes_refresh(SimpleNamespace(payload=payload), object(), pool)  # type: ignore[arg-type]
     assert result == {"watch_list_id": 5, "ib": "fake-ib"}

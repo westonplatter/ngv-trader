@@ -6,7 +6,8 @@ date: 2026-11-27
 
 # Backend Python anti-pattern cleanup - Plan
 
-**Status:** IN PROGRESS. Item 1 is done; items 2-12 are not started. Lite plan: it records
+**Status:** IN PROGRESS. Items 1 and 5 are done. Item 12 is out of scope. The rest are
+not started. Lite plan: it records
 findings from one review pass of `src/`.
 Line numbers and counts are from 2026-11-27 and are not re-verified here.
 **Source:** a dignified-python review of `src/` (94 files, about 22k lines).
@@ -94,6 +95,13 @@ fallback safe. Tests in `tests/test_order_sync_tws.py` cover the sync and async 
 
 ### 5. Imports inside functions without a reason (about 40)
 
+**Done (2026-11-28).** Moved all 36 imports in `src/workers/jobs.py` and 11 in
+`src/api/routers/futures.py` to the top of the file, along with one each in
+`market_data.py`, `contract_sync.py`, and `watch_lists.py`. None hit an import cycle.
+Ruff `PLC0415` is on. `tests/`, `scripts/`, and `tradebot_agent.py` are exempt in
+`pyproject.toml` (see item 12 for the tradebot exemption). Three tests that patched a
+handler's service function on its source module now patch it on `src.workers.jobs`.
+
 - `src/workers/jobs.py:147-773` imports inside nearly every handler, including names
   that are already imported at the top (`src.services.jobs`).
 - `src/api/routers/futures.py` imports `timedelta`, `func`, `aliased`, `math`,
@@ -166,6 +174,8 @@ fallback safe. Tests in `tests/test_order_sync_tws.py` cover the sync and async 
 
 ### 12. Tradebot returns error strings
 
+**Out of scope (2026-11-28).** The tradebot is not a focus. Leave this item as it is.
+
 - `src/api/routers/tradebot.py:61`: any exception becomes HTTP 200 with
   `"Tradebot error: <raw exception>"` as the chat reply. Nothing is logged, and SQL or
   driver text can leak to the UI. `except ValueError` is too broad for the 400 case.
@@ -182,7 +192,7 @@ fallback safe. Tests in `tests/test_order_sync_tws.py` cover the sync and async 
 ## Order of work
 
 1. Item 1 (swallowed order-sync errors). Done.
-2. Item 12 (tradebot errors) and item 5 (imports). Both are small and mechanical.
+2. Item 5 (imports). Done. Item 12 (tradebot errors) is out of scope.
 3. Item 4 (`TwsConnection` + `connect_ib`), which clears part of item 11.
 4. Item 3 (typed job payloads), built on item 4.
 5. Item 7 (date helper).

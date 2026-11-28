@@ -52,6 +52,11 @@ named helpers. When a function is one linear derivation, or a public signature
 cannot change, mark the `def` line with `# noqa: <codes> — <reason>`. Do not add
 `per-file-ignores` or raise the limits.
 
+Ruff also enforces PLC0415: imports go at the top of the file. If an import must stay
+inside a function (to break a real import cycle), mark that line with
+`# noqa: PLC0415 — <reason>`. `tests/`, `scripts/`, and `src/services/tradebot_agent.py`
+are exempt in `pyproject.toml`.
+
 ## Python tests
 
 `task test` runs the pytest suite (`tests/`). Pass pytest args after `--`, e.g.

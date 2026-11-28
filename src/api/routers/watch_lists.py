@@ -1,6 +1,6 @@
 """Watch Lists API router."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -284,8 +284,6 @@ def update_watch_list(
         wl.name = body.name
     if body.description is not None:
         wl.description = body.description
-    from datetime import timezone
-
     wl.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(wl)
