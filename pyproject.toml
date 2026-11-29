@@ -12,6 +12,7 @@ dependencies = [
   "fastapi>=0.140.13",
   "ib-async>=2.1.0",
   "langgraph>=1.2.10",
+  "mcp>=2.0",
   "ngv_reports_ibkr @ git+https://github.com/westonplatter/ngv_reports_ibkr.git@v0.5.0",
   "pandera[pandas]>=0.32.1",
   "psycopg[binary]>=3.3.6",
@@ -19,11 +20,6 @@ dependencies = [
   "sqlalchemy>=2.0.51",
   "uvicorn[standard]>=0.51.0",
 ]
-
-[project.optional-dependencies]
-# Semantic-layer MCP server (src/mcp/semantic_server.py). Install with
-# `uv sync --extra mcp` or run via `uv run --extra mcp`.
-mcp = ["mcp>=2.0"]
 
 [build-system]
 requires = ["hatchling"]

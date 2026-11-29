@@ -77,10 +77,9 @@ are medium tier by rule, not by judgment call.
 
 ## The install line decides the import metric
 
-`[tool.uv] default-groups = []` means a bare `uv sync` prunes the dev group and
-the `mcp` extra. The adapter installs `uv sync --group dev --extra mcp`
-deliberately: with the extra absent, `scripts/check.py` reports one failing
-module and the baseline measures a different repo than CI does.
+`[tool.uv] default-groups = []` means a bare `uv sync` prunes the dev group. The
+adapter installs `uv sync --group dev` deliberately: with the dev group absent,
+the baseline measures a different repo than CI does.
 
 ## Tests need a database and an env file
 

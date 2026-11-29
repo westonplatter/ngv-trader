@@ -77,8 +77,7 @@ The suite is a dependency-bump canary (see `.github/dependabot.yml`): every `src
 module imports, migrations reach head and cover every model table, an ORM round-trip
 works, and the API serves `/api/v1/health` and `/openapi.json`. Because
 `[tool.uv] default-groups = []`, tests must run as
-`uv run --group dev --extra mcp pytest` — a bare `uv run pytest` prunes pytest and
-the `mcp` extra.
+`uv run --group dev pytest` — a bare `uv run pytest` prunes pytest.
 
 CI runs the same suite on every PR and push to `main` via
 `.github/workflows/tests.yml`, against a Postgres 17 service container. There,

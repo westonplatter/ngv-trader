@@ -249,8 +249,6 @@ at `ngv_analyst`:
       "command": "uv",
       "args": [
         "run",
-        "--extra",
-        "mcp",
         "python",
         "-m",
         "src.mcp.semantic_server"
