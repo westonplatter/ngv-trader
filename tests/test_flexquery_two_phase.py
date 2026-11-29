@@ -136,21 +136,21 @@ def test_both_domains_register_all_three_phases() -> None:
 
 def test_position_window_defaults_to_a_single_day() -> None:
     """An EOD snapshot wants one day; trades want a trailing span."""
-    from src.workers.jobs import _flexquery_window
+    from src.services.job_payloads import FlexWindow
 
-    pos_start, pos_end = _flexquery_window({}, default_days=0)
+    pos_start, pos_end = FlexWindow().window(default_days=0)
     assert pos_start == pos_end
 
-    trade_start, trade_end = _flexquery_window({})
+    trade_start, trade_end = FlexWindow().window()
     assert (trade_end - trade_start).days == 7
 
 
 def test_explicit_dates_override_the_default_in_both_domains() -> None:
-    from src.workers.jobs import _flexquery_window
+    from src.services.job_payloads import FlexWindow
 
-    payload = {"start_date": "2026-06-01", "end_date": "2026-06-30"}
+    payload = FlexWindow.model_validate({"start_date": "2026-06-01", "end_date": "2026-06-30"})
     for default_days in (0, 7):
-        start, end = _flexquery_window(payload, default_days)
+        start, end = payload.window(default_days)
         assert start.isoformat() == "2026-06-01"
         assert end.isoformat() == "2026-06-30"
 
