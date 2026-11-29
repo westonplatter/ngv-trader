@@ -7,7 +7,8 @@ date: 2026-11-27
 # Backend Python anti-pattern cleanup - Plan
 
 **Status:** IN PROGRESS. Items 1, 4, 5, 7, 8, 9, and 10 are done, and so are the `futures.py`
-part of item 6, two of the three planned `trades.py` / `trade_groups.py` moves in item 6, and group 1 of item 11. Item 12 is out of scope. The rest are not started. Lite plan: it records
+part of item 6, all three planned `trades.py` / `trade_groups.py` moves in item 6, and group 1 of item 11. Item 3 has
+its design settled and its tests added. Item 12 is out of scope. The rest are not started. Lite plan: it records
 findings from one review pass of `src/`.
 Line numbers and counts are from 2026-11-27 and are not re-verified here.
 **Source:** a dignified-python review of `src/` (94 files, about 22k lines).
@@ -55,6 +56,38 @@ fallback safe. Tests in `tests/test_order_sync_tws.py` cover the sync and async 
   touches the same fields.
 
 ### 3. Untyped job payloads
+
+**Design settled and tests added (2026-11-29).** Decisions:
+
+- One Pydantic model per job type in `src/services/job_payloads.py`, with a registry keyed
+  by job type. TWS models share a base whose `connection()` method replaces
+  `TwsConnection.from_payload`. FlexQuery models share a base for the date window.
+- `enqueue_job` validates every payload, so `POST /jobs` answers 400 for a bad one.
+  Handlers parse their model on their first line.
+- Unknown payload keys are rejected (`extra="forbid"`). Before turning this on, check the
+  keys already stored in `jobs.payload` in each environment (read-only):
+  `SELECT job_type, key, count(*) FROM jobs, json_object_keys(payload::json) AS key GROUP BY 1, 2 ORDER BY 1, 2;`
+- Pydantic's default lax mode: `"5"` is accepted as `5`.
+- An unknown job type at enqueue answers 400. Today `POST /jobs` queues it and the worker
+  finds no handler.
+- Typed results are deferred to their own step.
+
+`tests/test_job_payloads.py` pins how each handler reads its payload today: the TWS
+connection defaults and overrides for all 13 TWS handlers, each handler's field defaults
+and the values it passes on, the payloads it rejects, and the FlexQuery window, child
+payloads, and check counter. The tests check what reaches the service and whether a
+payload is rejected, not the error text, so they should pass unchanged after the change.
+
+Still open, in this order:
+
+1. Models, registry, validation in `enqueue_job`, and the 13 TWS handlers.
+2. The 6 FlexQuery handlers, building child payloads from the models.
+3. Typed results (`TypedDict` per handler), if wanted.
+
+Step 1 will change four older tests in `tests/test_complexity_refactor_characterization.py`,
+on purpose. Two pin that `contracts.sync` skips non-dict `specs` entries, which the model
+will reject. Two match error type and text (`No exchange specified for ES FUT` as a
+`RuntimeError`, and `requires integer 'watch_list_id'`).
 
 - `src/workers/jobs.py`: handlers do `payload = job.payload or {}` and then
   `payload.get(...)` (53 calls). 25 handlers return a bare `-> dict`. There are 118
