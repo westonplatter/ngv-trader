@@ -8,9 +8,9 @@ from __future__ import annotations
 import json
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any, Sequence, TypedDict, TypeVar
+from typing import Annotated, Any, TypedDict, TypeVar
 from urllib import error, parse, request
 
 from langgraph.graph import END, START, StateGraph
