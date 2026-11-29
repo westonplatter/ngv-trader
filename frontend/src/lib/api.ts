@@ -23,10 +23,6 @@ export function setApiFetch(impl: ApiFetch | null): void {
   fetchImpl = impl ?? realFetch;
 }
 
-// The transport itself, for callers that need a raw `Response` (the chat
-// stream). Honors `setApiFetch`, so demo mode and tests still intercept it.
-export const apiFetch: ApiFetch = (input, init) => fetchImpl(input, init);
-
 export class ApiError extends Error {
   readonly status: number;
 

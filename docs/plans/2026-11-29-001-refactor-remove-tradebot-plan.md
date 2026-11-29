@@ -6,7 +6,7 @@ date: 2026-11-29
 
 # Remove the Tradebot chat feature - Plan
 
-**Status:** IN PROGRESS. PR 1 (contract lookup endpoint) is open. PR 2 is not started.
+**Status:** DONE. PR 1 (contract lookup endpoint, #402) merged. PR 2 removes the tradebot.
 
 **Why:** trade decisions move from the in-app chat agent to an external LLM (Claude
 Code) driving the app over MCP or REST. The chat, its LangGraph agent, and its LLM

@@ -8,11 +8,11 @@ import {
 } from "react-router-dom";
 import AccountsTable from "./components/AccountsTable";
 import FlexQueryTokensTable from "./components/FlexQueryTokensTable";
+import JobsPage from "./components/JobsPage";
 import MarketDataPage from "./components/MarketDataPage";
 import OrdersTable from "./components/OrdersTable";
 import PositionsPage from "./components/positions/PositionsPage";
 import StrategyPnlPage from "./components/strategyPnl/StrategyPnlPage";
-import TradebotChat from "./components/TradebotChat";
 import StrategiesPage from "./components/strategies/StrategiesPage";
 import TagsPage from "./components/tags/TagsPage";
 import TasksPage from "./components/TasksPage";
@@ -57,20 +57,16 @@ function App() {
   const location = useLocation();
 
   useEffect(() => {
-    // Root ("/") redirects to /tradebot; match on the resolved path.
-    const path = location.pathname === "/" ? "/tradebot" : location.pathname;
+    // Root ("/") redirects to /jobs; match on the resolved path.
+    const path = location.pathname === "/" ? "/jobs" : location.pathname;
     const item = NAV_ITEMS.find((navItem) => navItem.path === path);
     document.title = item ? `ngv-trader | ${item.label}` : "ngv-trader";
   }, [location.pathname]);
 
-  const isTradebotPage = location.pathname === "/tradebot";
   const isStrategiesPage = location.pathname === "/strategies";
-  const horizontalPaddingClass = isTradebotPage ? "px-2 md:px-3" : "px-6";
-  const contentClass = isTradebotPage
-    ? `${horizontalPaddingClass} py-3 flex-1 min-h-0 overflow-y-auto lg:overflow-hidden`
-    : isStrategiesPage
-      ? `${horizontalPaddingClass} py-6 flex-1 min-h-0 flex flex-col`
-      : `${horizontalPaddingClass} py-6`;
+  const contentClass = isStrategiesPage
+    ? "px-6 py-6 flex-1 min-h-0 flex flex-col"
+    : "px-6 py-6";
 
   return (
     <div className="w-full min-h-screen flex flex-col">
@@ -83,7 +79,7 @@ function App() {
         </div>
       )}
       <nav
-        className={`flex items-center gap-6 ${horizontalPaddingClass} py-3 border-b border-gray-200 bg-white`}
+        className="flex items-center gap-6 px-6 py-3 border-b border-gray-200 bg-white"
       >
         <span className="font-bold text-lg tracking-tight">ngv-trader</span>
         {NAV_ITEMS.map((item) => (
@@ -103,7 +99,7 @@ function App() {
       </nav>
       <div className={contentClass}>
         <Routes>
-          <Route path="/" element={<Navigate to="/tradebot" replace />} />
+          <Route path="/" element={<Navigate to="/jobs" replace />} />
           <Route path="/positions" element={<PositionsPage />} />
           <Route
             path="/accounts"
@@ -133,8 +129,8 @@ function App() {
               </Suspense>
             }
           />
-          <Route path="/tradebot" element={<TradebotChat />} />
-          <Route path="*" element={<Navigate to="/tradebot" replace />} />
+          <Route path="/jobs" element={<JobsPage />} />
+          <Route path="*" element={<Navigate to="/jobs" replace />} />
         </Routes>
       </div>
     </div>

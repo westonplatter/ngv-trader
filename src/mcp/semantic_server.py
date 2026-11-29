@@ -1,8 +1,7 @@
 """Stdio MCP server exposing the OSI semantic layer to external LLM agents.
 
 Lets a CLI agent (e.g. Claude Code on a Mac) run business-analyst metrics by
-*name* — it never writes SQL. This is the same path the in-app tradebot
-``query_metric`` tool uses: the OSI model is the allow-list, the resolver compiles
+*name* — it never writes SQL. The OSI model is the allow-list, the resolver compiles
 a metric + dimensions + filters into one parameterized SELECT, and the executor
 runs it read-only with a statement timeout.
 

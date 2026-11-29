@@ -1,7 +1,7 @@
 # Open Semantic Interchange (OSI) semantic model for ngv-trader.
 #
-# Vendor-neutral business definitions the tradebot's `query_metric` tool and the
-# semantic MCP server resolve into read-only SQL. The agent picks metric and
+# Vendor-neutral business definitions the semantic MCP server's `query_metric`
+# tool resolves into read-only SQL. The agent picks metric and
 # dimension NAMES; the resolver compiles the join + aggregation. See the spec at
 # docs/design/semantic-queries.md.
 #

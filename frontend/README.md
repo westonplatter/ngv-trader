@@ -17,7 +17,6 @@ Conventions (layout, data access, state, tests) are in
 
 | Route | Component | Purpose |
 |-------|-----------|---------|
-| `/tradebot` | `TradebotChat` | AI chat interface with jobs and orders side panels |
 | `/accounts` | `FlexQueryTokensTable` + `AccountsTable` | FlexQuery tokens and IBKR account aliases |
 | `/positions` | `positions/PositionsPage` | Current portfolio positions with live overlay |
 | `/orders` | `OrdersTable` | Order tracking |
@@ -29,8 +28,9 @@ Conventions (layout, data access, state, tests) are in
 | `/watchlists` | `WatchListsPage` | Instrument watch lists with live quotes |
 | `/market-data` | `MarketDataPage` | Futures and options market data jobs |
 | `/structures` | `pricing/PricingPage` | Options structure builder and PnL calculator |
+| `/jobs` | `JobsPage` | Live job queue and order status |
 
-`/` redirects to `/tradebot`. Nav entries live in `src/navItems.ts`.
+`/` and unknown routes redirect to `/jobs`. Nav entries live in `src/navItems.ts`.
 
 ## Dev
 

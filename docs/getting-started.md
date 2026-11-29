@@ -22,8 +22,8 @@ ngv-trader has four main components that work together:
 
 | Component              | Purpose                                                                                                                                                                      |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Frontend**           | React/TypeScript UI for viewing positions, orders, trades, watchlists, and the Tradebot chat                                                                                 |
-| **Backend**            | FastAPI REST API serving data from Postgres and proxying LLM chat                                                                                                            |
+| **Frontend**           | React/TypeScript UI for viewing positions, orders, trades, watchlists, and job status                                                                                        |
+| **Backend**            | FastAPI REST API serving data from Postgres                                                                                                                                  |
 | **Workers**            | Background processes that sync data (positions, contracts, quotes) with IBKR                                                                                                 |
 | **PostgreSQL**         | Stores accounts, positions, orders, trades, contracts, watchlists, and jobs                                                                                                  |
 | **IBKR TWS / Gateway** | Interactive Brokers connection for live market data (required only for the optional [intraday TWS overlay](design/intraday-tws-overlay.md); FlexQuery sync needs no session) |
@@ -107,12 +107,6 @@ BROKER_CL_MIN_DAYS_TO_EXPIRY=7
 # Encryption key for the IBKR Flex Query tokens stored in the database.
 # Required for trades/positions FlexQuery sync — see workers.md
 # FLEX_TOKEN_ENCRYPTION_KEY=op://Vault/FLEX_TOKEN_ENCRYPTION_KEY/value
-
-# Tradebot LLM (optional — needed only for the chat feature)
-# TRADEBOT_LLM_API_KEY=sk-...
-# TRADEBOT_LLM_MODEL=gpt-5-mini
-# TRADEBOT_LLM_BASE_URL=https://api.openai.com/v1
-# TRADEBOT_LLM_TIMEOUT_SECONDS=45
 ```
 
 ### Secrets with 1Password (optional)
@@ -297,7 +291,6 @@ See [workers.md](design/workers.md) for worker architecture details.
 
 | Page            | URL            | What it does                                              |
 | --------------- | -------------- | --------------------------------------------------------- |
-| **Tradebot**    | `/tradebot`    | AI chat interface — ask about positions, trigger syncs    |
 | **Accounts**    | `/accounts`    | View IBKR accounts and set display aliases                |
 | **Positions**   | `/positions`   | View current holdings with filters, trigger position sync |
 | **Orders**      | `/orders`      | View synced orders and track fill status                  |
@@ -306,18 +299,19 @@ See [workers.md](design/workers.md) for worker architecture details.
 | **Watch Lists** | `/watchlists`  | Create watchlists, add instruments, view live quotes      |
 | **Market Data** | `/market-data` | Monitor futures and options market data                   |
 | **Structures**  | `/structures`  | Build and price options structures; view expected PnL     |
+| **Jobs**        | `/jobs`        | Live job queue and order status (the landing page)        |
 
 ### Common workflows
 
 **Sync positions from IBKR:**
 
-- Click the sync button on the Positions page, or
-- Ask the Tradebot: "sync my positions"
+- Click the sync button on the Positions or Trades page
+- Watch the job on the Jobs page
 
 **View live quotes:**
 
 - Create a watchlist on the Watch Lists page
-- Add instruments (stocks, futures, options)
+- Add instruments over the API: `POST /api/v1/watch-lists/{id}/instruments` with a `con_id`
 - Quotes auto-refresh while the page is open (requires `worker:jobs` running)
 
 **View live intraday P&L (real-time TWS overlay):**
@@ -328,14 +322,13 @@ See [workers.md](design/workers.md) for worker architecture details.
 
 **Fetch contract metadata:**
 
-- Ask the Tradebot: "what CL futures are available?"
-- It will look up cached contracts or trigger a sync if needed
+- `GET /api/v1/contracts/lookup?symbol=CL&sec_type=FUT`
+- Returns cached contracts, or queues a `contracts.sync` job and returns its id; repeat once it completes
 
-### Tradebot chat
+### Driving the app from an LLM
 
-The Tradebot is an LLM-powered assistant that can read your portfolio data and take actions. It requires `TRADEBOT_LLM_API_KEY` to be set in your env file.
-
-Available commands include listing accounts/positions/orders, syncing positions and contracts, and managing watchlists. See [tradebot-chatbot.md](design/tradebot-chatbot.md) for the full tool list.
+External agents (e.g. Claude Code) use the REST API under `/api/v1` and the semantic MCP
+server. See [semantic-queries.md](design/semantic-queries.md#8-using-it-from-an-external-llm-claude-code-over-mcp).
 
 ## Quick Reference: Task Commands
 
@@ -385,6 +378,5 @@ Empty output = TWS not listening; fix on the TWS side.
 | [contract-ref-setup.md](design/contract-ref-setup.md)                 | Contract caching and sync architecture                |
 | [trades-and-executions-sync.md](design/trades-and-executions-sync.md) | Trade/position sync (FlexQuery), spreads, corrections |
 | [secrets-using-1password.md](design/secrets-using-1password.md)       | 1Password CLI integration                             |
-| [tradebot-chatbot.md](design/tradebot-chatbot.md)                     | Tradebot architecture, tools, and safety constraints  |
 | [workers.md](design/workers.md)                                       | Worker processes, heartbeats, and job dispatch        |
 | [README.md](README.md)                                                | Generated documentation index                         |

@@ -1,4 +1,4 @@
-"""Shared order mutation helpers used by API and Tradebot paths."""
+"""Shared order mutation helpers used by the orders API."""
 
 from __future__ import annotations
 

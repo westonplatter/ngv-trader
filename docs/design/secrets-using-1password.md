@@ -62,7 +62,7 @@ uv run python scripts/setup_db.py --env dev
 Note: this only leaves `op://` values as literal strings for vars read via raw
 `os.environ.get` (`DB_HOST`/`DB_PORT`/`DB_USER`/`DB_PASSWORD`/`DB_NAME`).
 Vars read via `get_str_env`/`get_int_env` (`src/utils/env_vars.py`) — e.g.
-`BROKER_TWS_PORT`, `FLEX_TOKEN_ENCRYPTION_KEY`, `TRADEBOT_LLM_API_KEY`, `OPENAI_API_KEY` — self-resolve `op://`
+`BROKER_TWS_PORT`, `FLEX_TOKEN_ENCRYPTION_KEY` — self-resolve `op://`
 references by shelling out to `op read` directly, as long as the `op` CLI is
 installed and signed in, even without `op run`.
 
@@ -92,7 +92,7 @@ op run --env-file=.env.<env> -- uv run python scripts/<script>.py
 ```
 
 Vars read through `src/utils/env_vars.py` — `FLEX_TOKEN_ENCRYPTION_KEY`,
-`BROKER_TWS_PORT`, `TRADEBOT_LLM_API_KEY`, the `DB_*` connection settings in
+`BROKER_TWS_PORT`, the `DB_*` connection settings in
 `src/db.py`, and `API_BASE_URL` — self-resolve `op://` and need no wrapper.
 Migrations are exempt (plain `DB_*` vars; see
 [contributing/database-migrations.md](../contributing/database-migrations.md)).

@@ -536,7 +536,7 @@ def overlay_totals(
     """Compose the settled + intraday PnL totals from already-merged rows.
 
     Single source for the trade-group / positions overlay numbers: the API
-    endpoint and the tradebot ``trade_group_pnl`` tool both call this, so the
+    endpoint and the MCP ``trade_group_pnl`` tool both call this, so the
     live figures cannot diverge. ``realized`` is the settled realized PnL for the
     scope (the intraday realized adds live, not-yet-settled fills on top).
     ``flex_shares`` scales each settled row's unrealized to the fraction of the

@@ -135,8 +135,8 @@ What it does today:
   when the table disallows the move (`force=True`); that is recorded as a
   `forced_status_change` order event naming the from/to statuses.
 
-The Tradebot agent has **no** order-submit tool; it can only `preview_order` and
-enqueue `order.fetch_sync`. See [tradebot-chatbot.md](tradebot-chatbot.md).
+Orders are created through `POST /orders`; nothing submits them while submission is
+disabled.
 
 ## Order stream (`worker:order-stream`)
 
