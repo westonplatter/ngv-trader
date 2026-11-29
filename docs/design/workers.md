@@ -72,8 +72,9 @@ Each job type has a Pydantic payload model in `src/services/job_payloads.py`, li
 `PAYLOAD_MODELS` in `src/services/jobs.py`. `enqueue_job` checks every payload against its
 model, so an unknown job type, a missing field, or an unknown key fails when the job is
 queued, and `POST /jobs` answers 400. The stored payload keeps only the keys the caller
-sent, cleaned up (stripped, upper-cased, coerced); defaults apply when the job runs. TWS
-handlers call `Model.parse(job)` first. The FlexQuery handlers still read the raw dict.
+sent, cleaned up (stripped, upper-cased, coerced); defaults apply when the job runs. Every
+handler calls `Model.parse(job)` first. The FlexQuery phases build the payloads of the jobs
+they queue from the same models, so a parent and its child cannot disagree about a key.
 
 ### TWS client IDs
 

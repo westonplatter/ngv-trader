@@ -45,6 +45,9 @@ from src.services.job_payloads import (
     ContractsQualifyAndSnapshot,
     ContractsSync,
     ContractsSyncActivated,
+    FlexFanOut,
+    FlexFetchReport,
+    FlexInitiateRequest,
     MarketDataFuturesOptions,
     MarketDataFuturesPrices,
     MarketDataSnapshot,
@@ -82,7 +85,7 @@ from src.services.option_metrics_sync_tws import run_option_metrics_sync
 from src.services.order_sync_tws import sync_orders_with_ib
 from src.services.position_sync_flexquery import sync_flex_positions
 from src.services.position_sync_tws import sync_positions_with_ib
-from src.services.trade_sync_flexquery import previous_business_day, sync_flex_trades
+from src.services.trade_sync_flexquery import sync_flex_trades
 from src.services.trade_sync_tws import sync_trades_with_ib
 from src.services.tws_connection import TwsConnection, open_ib
 from src.services.watchlist_instrument_sync import fetch_and_add_instrument_with_ib
@@ -245,23 +248,6 @@ def handle_trades_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> 
     }
 
 
-def _flexquery_window(payload: dict, default_days: int = 7) -> tuple[date, date]:
-    """Resolve the requested window.
-
-    Falls back to a trailing span ending on the previous business day.
-    ``default_days=0`` yields that single day, which is what an end-of-day
-    position snapshot wants.
-    """
-    if "start_date" in payload and "end_date" in payload:
-        return (
-            date.fromisoformat(payload["start_date"]),
-            date.fromisoformat(payload["end_date"]),
-        )
-    days = int(payload.get("days", default_days))
-    end_date = previous_business_day()
-    return end_date - timedelta(days=days), end_date
-
-
 def _fan_out_flexquery(job: Job, engine: Engine, initiate_job_type: str, default_days: int = 7) -> dict:
     """Queue one `initiate_request` per active token for the requested window.
 
@@ -271,10 +257,9 @@ def _fan_out_flexquery(job: Job, engine: Engine, initiate_job_type: str, default
     separate jobs now, so a worker slot is never held open sleeping through
     statement generation.
     """
-    payload = job.payload or {}
-    filter_account = payload.get("account_code")
-    filter_token_id = payload.get("token_id")
-    start_date, end_date = _flexquery_window(payload, default_days)
+    p = FlexFanOut.parse(job)
+    filter_token_id = p.token_id
+    start_date, end_date = p.window(default_days)
 
     credentials = load_active_credentials(engine)
     if filter_token_id is not None:
@@ -285,17 +270,16 @@ def _fan_out_flexquery(job: Job, engine: Engine, initiate_job_type: str, default
     enqueued: list[dict] = []
     with Session(engine) as session:
         for credential in credentials:
-            child_payload: dict[str, Any] = {
-                "token_id": credential.token_id,
-                "start_date": start_date.isoformat(),
-                "end_date": end_date.isoformat(),
-            }
-            if filter_account:
-                child_payload["account_code"] = filter_account
+            child_payload = FlexInitiateRequest(
+                token_id=credential.token_id,
+                start_date=start_date,
+                end_date=end_date,
+                account_code=p.account_code or None,
+            )
             child = enqueue_job(
                 session=session,
                 job_type=initiate_job_type,
-                payload=child_payload,
+                payload=child_payload.stored(),
                 source=f"job:{job.id}",
                 request_text=None,
             )
@@ -320,14 +304,11 @@ def _initiate_flexquery_request(job: Job, engine: Engine, fetch_job_type: str) -
     pile up into the `1025: Too many failed attempts` lockout that repeated
     SendRequests cause.
     """
-    payload = job.payload or {}
-    token_id = payload.get("token_id")
-    if token_id is None:
-        raise RuntimeError("initiate_request requires a token_id in the payload.")
-    start_date, end_date = _flexquery_window(payload)
+    p = FlexInitiateRequest.parse(job)
+    start_date, end_date = p.window()
     span_days = (end_date - start_date).days
 
-    credential = load_credential_by_id(engine, int(token_id))
+    credential = load_credential_by_id(engine, p.token_id)
 
     # A paused token makes no IBKR calls at all. Sending anyway would earn
     # another 1025 and re-pause from *now*, so an unchecked send slides the
@@ -365,21 +346,20 @@ def _initiate_flexquery_request(job: Job, engine: Engine, fetch_job_type: str) -
     mark_used(engine, credential.token_id)
     check_in = first_check_delay_seconds(span_days)
 
-    collect_payload: dict[str, Any] = {
-        "token_id": credential.token_id,
-        "reference_code": reference_code,
-        "start_date": start_date.isoformat(),
-        "end_date": end_date.isoformat(),
-        "checks": 0,
-    }
-    if payload.get("account_code"):
-        collect_payload["account_code"] = payload["account_code"]
+    collect_payload = FlexFetchReport(
+        token_id=credential.token_id,
+        reference_code=reference_code,
+        start_date=start_date,
+        end_date=end_date,
+        checks=0,
+        account_code=p.account_code or None,
+    )
 
     with Session(engine) as session:
         follow_up = enqueue_job(
             session=session,
             job_type=fetch_job_type,
-            payload=collect_payload,
+            payload=collect_payload.stored(),
             source=f"job:{job.id}",
             request_text=None,
         )
@@ -410,17 +390,13 @@ def _collect_flexquery_report(
     budget that exists for real failures. ``sync_account`` is what differs
     between trades and positions; everything around it is identical.
     """
-    payload = job.payload or {}
-    reference_code = payload.get("reference_code")
-    token_id = payload.get("token_id")
-    if not reference_code or token_id is None:
-        raise RuntimeError("fetch_report requires token_id and reference_code in the payload.")
+    p = FlexFetchReport.parse(job)
+    reference_code = p.reference_code
+    filter_account = p.account_code
+    start_date, end_date = p.window()
+    checks = p.checks
 
-    filter_account = payload.get("account_code")
-    start_date, end_date = _flexquery_window(payload)
-    checks = int(payload.get("checks", 0))
-
-    credential = load_credential_by_id(engine, int(token_id))
+    credential = load_credential_by_id(engine, p.token_id)
 
     # A paused token makes no report fetches at all until its cooldown expires.
     # Deferring here costs nothing: the reference code is already issued, so the
@@ -446,7 +422,7 @@ def _collect_flexquery_report(
         if checks + 1 >= MAX_STATEMENT_CHECKS:
             raise RuntimeError(credential.redact(f"Statement never became ready after {MAX_STATEMENT_CHECKS} checks: {type(exc).__name__}: {exc}")) from None
         # Record the check on the job itself so the count survives the requeue.
-        job.payload = {**payload, "checks": checks + 1}
+        job.payload = p.model_copy(update={"checks": checks + 1}).stored()
         raise JobDeferred(
             credential.redact(f"statement not ready (check {checks + 1}/{MAX_STATEMENT_CHECKS}): {type(exc).__name__}: {exc}"),
             RECHECK_DELAY_SECONDS,

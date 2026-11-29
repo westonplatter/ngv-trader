@@ -13,12 +13,13 @@ next to the job type constants.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from src.models import Job
+from src.services.trade_sync_flexquery import previous_business_day
 from src.services.tws_connection import DEFAULT_CONNECT_TIMEOUT_SECONDS, DEFAULT_HOST, TwsConnection
 from src.utils.env_vars import get_int_env
 
@@ -32,6 +33,10 @@ class JobPayload(BaseModel):
     @classmethod
     def parse(cls, job: Job) -> Self:
         return cls.model_validate(job.payload or {})
+
+    def stored(self) -> dict:
+        """The payload as JSON to store on a job, leaving out unset optional fields."""
+        return self.model_dump(mode="json", exclude_none=True)
 
 
 # ── TWS jobs ──────────────────────────────────────────────────────────────────
@@ -162,6 +167,17 @@ class FlexWindow(JobPayload):
     start_date: date | None = None
     end_date: date | None = None
     days: int | None = None
+
+    def window(self, default_days: int = 7) -> tuple[date, date]:
+        """The explicit window when both dates are set, else ``days`` (or ``default_days``) ending on the previous business day.
+
+        ``default_days=0`` yields that single day, which is what an end-of-day
+        position snapshot wants.
+        """
+        if self.start_date is not None and self.end_date is not None:
+            return self.start_date, self.end_date
+        end_date = previous_business_day()
+        return end_date - timedelta(days=self.days if self.days is not None else default_days), end_date
 
 
 class FlexFanOut(FlexWindow):

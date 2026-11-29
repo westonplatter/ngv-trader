@@ -8,7 +8,7 @@ date: 2026-11-27
 
 **Status:** IN PROGRESS. Items 1, 4, 5, 7, 8, 9, and 10 are done, and so are the `futures.py`
 part of item 6, all three planned `trades.py` / `trade_groups.py` moves in item 6, and group 1 of item 11. Item 3 has
-step 1 of 3 done. Item 12 is out of scope. The rest are not started. Lite plan: it records
+steps 1 and 2 of 3 done. Item 12 is out of scope. The rest are not started. Lite plan: it records
 findings from one review pass of `src/`.
 Line numbers and counts are from 2026-11-27 and are not re-verified here.
 **Source:** a dignified-python review of `src/` (94 files, about 22k lines).
@@ -90,10 +90,12 @@ type and text. Two test fixtures that queued invalid payloads now send valid one
 The positions API sends `account_code` to `intraday.sync.tws` and `option_metrics.sync.tws`,
 which ignore it. Their model accepts it so the two buttons keep working.
 
-Still open:
+**Step 2 done (2026-11-29).** The 6 FlexQuery handlers parse their models and build the
+payloads of the jobs they queue from them. The window rule moved from `_flexquery_window`
+to `FlexWindow.window()`, and the check counter is written back through the model. Nothing
+in `src/workers/jobs.py` reads `payload.get` any more. The #403 tests passed unchanged.
 
-2. The 6 FlexQuery handlers parse their models and build child payloads from them.
-3. Typed results (`TypedDict` per handler), if wanted.
+Still open: typed results (`TypedDict` per handler), deferred until wanted.
 
 - `src/workers/jobs.py`: handlers do `payload = job.payload or {}` and then
   `payload.get(...)` (53 calls). 25 handlers return a bare `-> dict`. There are 118
