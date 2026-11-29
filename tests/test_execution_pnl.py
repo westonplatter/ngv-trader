@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from src.services.trade_lifecycle import trade_realized_pnl_from_executions
 from src.services.execution_pnl import ExecutionPnlRow, realized_pnl_total
 from src.services.trade_group_pnl import trade_group_realized_pnl
+from src.services.trade_lifecycle import trade_realized_pnl_from_executions
 
 
 def _row(realized: float | None, exec_role: str, is_canonical: bool = True) -> ExecutionPnlRow:

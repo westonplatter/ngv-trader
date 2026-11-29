@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from src.api.deps import get_db
 from src.api.annotations import annotate_items
+from src.api.deps import get_db
 from src.api.schemas import TagChip
 from src.models import (
     Account,

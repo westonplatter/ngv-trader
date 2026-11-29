@@ -54,8 +54,11 @@ cannot change, mark the `def` line with `# noqa: <codes> — <reason>`. Do not a
 
 Ruff also enforces PLC0415: imports go at the top of the file. If an import must stay
 inside a function (to break a real import cycle), mark that line with
-`# noqa: PLC0415 — <reason>`. `tests/`, `scripts/`, and `src/services/tradebot_agent.py`
-are exempt in `pyproject.toml`.
+`# noqa: PLC0415 — <reason>`. `tests/` and `scripts/` are exempt in `pyproject.toml`.
+
+Ruff also enforces sorted import blocks (`I`) and no unused imports (`F401`); both are
+auto-fixable with `uv run ruff check --fix`. Generated Alembic revisions under
+`alembic/versions/` are exempt from these two rules.
 
 ## Python tests
 
