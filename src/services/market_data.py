@@ -75,15 +75,6 @@ def _contract_from_ref(ref: ContractRef) -> Contract:
     return c
 
 
-def _connect(host: str, port: int, client_id: int, timeout: float = 20.0) -> IB:
-    ib = IB()
-    try:
-        ib.connect(host, port, clientId=client_id, timeout=timeout)
-    except TimeoutError as exc:
-        raise RuntimeError(f"Timed out connecting to TWS/Gateway (host={host}, port={port}, client_id={client_id}).") from exc
-    return ib
-
-
 def _fetch_tickers(ib: IB, contracts: list[Contract]) -> dict[int, object]:
     """Request snapshot tickers in batches, return mapping of con_id → ticker."""
     total = len(contracts)
@@ -102,20 +93,6 @@ def _fetch_tickers(ib: IB, contracts: list[Contract]) -> dict[int, object]:
                 by_con_id[con_id] = ticker
     logger.info("Received %d/%d tickers", len(by_con_id), total)
     return by_con_id
-
-
-def _fetch_tickers_connected(
-    host: str, port: int, client_id: int, connect_timeout_seconds: float, ib: IB | None, contracts: list[Contract]
-) -> dict[int, object]:
-    """Fetch tickers on the caller's IB session, or connect (and disconnect) one when none is given."""
-    owns_ib = ib is None
-    if ib is None:
-        ib = _connect(host, port, client_id, connect_timeout_seconds)
-    try:
-        return _fetch_tickers(ib, contracts)
-    finally:
-        if owns_ib and ib.isConnected():
-            ib.disconnect()
 
 
 def _load_future_prices(engine: Engine, fut_con_ids: set[int]) -> dict[int, float]:
@@ -201,15 +178,11 @@ def _write_option_row(session: Session, ref: ContractRef, fields: dict[str, Any]
 # ---------------------------------------------------------------------------
 
 
-def fetch_futures_prices(  # noqa: PLR0913 — public market-data signature used by callers
+def fetch_futures_prices(
     engine: Engine,
-    host: str,
-    port: int,
-    client_id: int,
+    ib: IB,
     symbol: str,
     front_n: int = 6,
-    connect_timeout_seconds: float = 20.0,
-    ib: IB | None = None,
 ) -> dict:
     symbol = symbol.upper()
 
@@ -233,14 +206,7 @@ def fetch_futures_prices(  # noqa: PLR0913 — public market-data signature used
         return {"symbol": symbol, "contracts": 0, "rows_inserted": 0}
 
     contracts = [_contract_from_ref(r) for r in refs]
-    owns_ib = ib is None
-    if ib is None:
-        ib = _connect(host, port, client_id, connect_timeout_seconds)
-    try:
-        by_con_id = _fetch_tickers(ib, contracts)
-    finally:
-        if owns_ib and ib.isConnected():
-            ib.disconnect()
+    by_con_id = _fetch_tickers(ib, contracts)
 
     now = _now_utc()
     inserted = 0
@@ -363,11 +329,9 @@ def _apply_modulus_filter(all_refs: list[ContractRef], modulus_eq: float | None)
     return refs
 
 
-def fetch_futures_options(  # noqa: PLR0913 — public job entry point; connection and filter fields are explicit
+def fetch_futures_options(  # noqa: PLR0913 — public job entry point; filter fields are explicit
     engine: Engine,
-    host: str,
-    port: int,
-    client_id: int,
+    ib: IB,
     symbol: str,
     underlying_con_id: int | None = None,
     strike_gte: float | None = None,
@@ -376,8 +340,6 @@ def fetch_futures_options(  # noqa: PLR0913 — public job entry point; connecti
     right: str | None = None,
     modulus_eq: float | None = None,
     front_n: int = 6,
-    connect_timeout_seconds: float = 20.0,
-    ib: IB | None = None,
 ) -> dict:
     symbol = symbol.upper()
 
@@ -396,7 +358,7 @@ def fetch_futures_options(  # noqa: PLR0913 — public job entry point; connecti
         return {"symbol": symbol, "contracts": 0, "rows_inserted": 0}
 
     contracts = [_contract_from_ref(r) for r in refs]
-    by_con_id = _fetch_tickers_connected(host, port, client_id, connect_timeout_seconds, ib, contracts)
+    by_con_id = _fetch_tickers(ib, contracts)
 
     now = _now_utc()
     inserted = 0
@@ -454,14 +416,10 @@ def _snapshot_future(session: Session, ref: ContractRef, ticker: object, now: da
     }
 
 
-def fetch_snapshot(  # noqa: PLR0913 — public job entry point; connection fields are explicit
+def fetch_snapshot(
     engine: Engine,
-    host: str,
-    port: int,
-    client_id: int,
+    ib: IB,
     con_ids: list[int],
-    connect_timeout_seconds: float = 20.0,
-    ib: IB | None = None,
 ) -> dict:
     if not con_ids:
         return {"contracts": 0, "rows_inserted": 0, "results": []}
@@ -473,7 +431,7 @@ def fetch_snapshot(  # noqa: PLR0913 — public job entry point; connection fiel
         return {"contracts": 0, "rows_inserted": 0, "results": []}
 
     contracts = [_contract_from_ref(r) for r in refs]
-    by_con_id = _fetch_tickers_connected(host, port, client_id, connect_timeout_seconds, ib, contracts)
+    by_con_id = _fetch_tickers(ib, contracts)
 
     now = _now_utc()
     inserted = 0

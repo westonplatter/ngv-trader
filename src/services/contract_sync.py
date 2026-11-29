@@ -36,34 +36,6 @@ def _now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def sync_contracts(
-    engine: Engine,
-    host: str,
-    port: int,
-    client_id: int,
-    specs: list[Contract],
-    connect_timeout_seconds: float = 20.0,
-) -> dict:
-    """Fetch contract details from IB for each spec and upsert into the contracts table.
-
-    Returns a summary dict with counts.
-    """
-    ib = IB()
-    try:
-        try:
-            ib.connect(host, port, clientId=client_id, timeout=connect_timeout_seconds)
-        except TimeoutError as exc:
-            raise RuntimeError(f"Timed out connecting to TWS/Gateway for contract sync (host={host}, port={port}, client_id={client_id}).") from exc
-        return sync_contracts_with_ib(
-            engine=engine,
-            ib=ib,
-            specs=specs,
-        )
-    finally:
-        if ib.isConnected():
-            ib.disconnect()
-
-
 def sync_contracts_with_ib(
     engine: Engine,
     *,
@@ -476,17 +448,13 @@ def _store_chain_meta(engine: Engine, meta_rows: list[dict]) -> None:
         session.commit()
 
 
-def sync_futures_chain(  # noqa: PLR0913 — public job entry point; connection and spec fields are explicit
+def sync_futures_chain(
     engine: Engine,
-    host: str,
-    port: int,
-    client_id: int,
+    ib: IB,
     symbol: str,
     exchange: str,
     currency: str = "USD",
     front_n: int = 12,
-    connect_timeout_seconds: float = 20.0,
-    ib: IB | None = None,
 ) -> dict:
     """3-step IND → FUT → chain metadata discovery and sync.
 
@@ -498,60 +466,47 @@ def sync_futures_chain(  # noqa: PLR0913 — public job entry point; connection 
     Actual FOP contract qualification happens on-demand via the
     contracts.qualify_and_snapshot job when a user selects a specific option.
     """
-    owns_ib = ib is None
-    if ib is None:
-        ib = IB()
-    try:
-        if owns_ib:
-            try:
-                ib.connect(host, port, clientId=client_id, timeout=connect_timeout_seconds)
-            except TimeoutError as exc:
-                raise RuntimeError(f"Timed out connecting to TWS/Gateway (host={host}, port={port}, client_id={client_id}).") from exc
+    run = _ChainSyncRun(engine=engine, ib=ib, symbol=symbol, exchange=exchange, currency=currency, now=_now_utc())
+    counts = {"ind": 0, "fut": 0, "fop": 0}
 
-        run = _ChainSyncRun(engine=engine, ib=ib, symbol=symbol, exchange=exchange, currency=currency, now=_now_utc())
-        counts = {"ind": 0, "fut": 0, "fop": 0}
+    # Step 1: Qualify the Index
+    index_con_id, counts["ind"] = _sync_index_contract(run)
 
-        # Step 1: Qualify the Index
-        index_con_id, counts["ind"] = _sync_index_contract(run)
-
-        # Step 2: Discover the option chain
-        chains = ib.reqSecDefOptParams(
-            underlyingSymbol=symbol,
-            futFopExchange=exchange,
-            underlyingSecType="IND",
-            underlyingConId=index_con_id,
-        )
-        if not chains:
-            logger.warning("No option chains returned for %s Index con_id=%d", symbol, index_con_id)
-            return {"symbol": symbol, **counts}
-
-        # Collect unique FUT con_ids from chain results
-        fut_con_ids, chain_info = _collect_chain_info(chains)
-
-        logger.info("Chain discovery found %d FUT underlyings for %s", len(fut_con_ids), symbol)
-
-        # Step 3: Sync FUT contracts
-        # Fetch details for each FUT con_id, limited to front_n by expiry
-        front_fut_con_ids, counts["fut"] = _sync_front_futures(run, fut_con_ids, front_n, index_con_id)
-
-        logger.info("Synced %d FUT contracts for %s", counts["fut"], symbol)
-
-        # Step 4: Store option chain metadata into option_chain_meta table
-        # This is a fast DB-only operation — no IBKR qualification needed.
-        # The full chain catalog lets the UI show all available options.
-        # Actual contract qualification happens on-demand when a user selects one.
-        logger.info("Storing chain metadata for %s", symbol)
-
-        meta_rows = _build_chain_meta_rows(run, chain_info, front_fut_con_ids)
-        _store_chain_meta(engine, meta_rows)
-
-        counts["chain_meta"] = len(meta_rows)
-        logger.info("Stored %d option chain meta rows for %s", len(meta_rows), symbol)
-
+    # Step 2: Discover the option chain
+    chains = ib.reqSecDefOptParams(
+        underlyingSymbol=symbol,
+        futFopExchange=exchange,
+        underlyingSecType="IND",
+        underlyingConId=index_con_id,
+    )
+    if not chains:
+        logger.warning("No option chains returned for %s Index con_id=%d", symbol, index_con_id)
         return {"symbol": symbol, **counts}
-    finally:
-        if owns_ib and ib.isConnected():
-            ib.disconnect()
+
+    # Collect unique FUT con_ids from chain results
+    fut_con_ids, chain_info = _collect_chain_info(chains)
+
+    logger.info("Chain discovery found %d FUT underlyings for %s", len(fut_con_ids), symbol)
+
+    # Step 3: Sync FUT contracts
+    # Fetch details for each FUT con_id, limited to front_n by expiry
+    front_fut_con_ids, counts["fut"] = _sync_front_futures(run, fut_con_ids, front_n, index_con_id)
+
+    logger.info("Synced %d FUT contracts for %s", counts["fut"], symbol)
+
+    # Step 4: Store option chain metadata into option_chain_meta table
+    # This is a fast DB-only operation — no IBKR qualification needed.
+    # The full chain catalog lets the UI show all available options.
+    # Actual contract qualification happens on-demand when a user selects one.
+    logger.info("Storing chain metadata for %s", symbol)
+
+    meta_rows = _build_chain_meta_rows(run, chain_info, front_fut_con_ids)
+    _store_chain_meta(engine, meta_rows)
+
+    counts["chain_meta"] = len(meta_rows)
+    logger.info("Stored %d option chain meta rows for %s", len(meta_rows), symbol)
+
+    return {"symbol": symbol, **counts}
 
 
 # ---------------------------------------------------------------------------
@@ -814,24 +769,3 @@ def sync_activated_products_with_ib(
         "active_count": sum(1 for r in results if r.get("status") == PRODUCT_DISCOVERY_ACTIVE),
         "total_upserted": sum(int(r.get("upserted", 0)) for r in results),
     }
-
-
-def sync_activated_products(
-    engine: Engine,
-    host: str,
-    port: int,
-    client_id: int,
-    connect_timeout_seconds: float = 20.0,
-    symbols: list[str] | None = None,
-) -> dict:
-    """Connect to IBKR and sync activated products (standalone entrypoint)."""
-    ib = IB()
-    try:
-        try:
-            ib.connect(host, port, clientId=client_id, timeout=connect_timeout_seconds)
-        except TimeoutError as exc:
-            raise RuntimeError(f"Timed out connecting to TWS/Gateway for activated-products sync (host={host}, port={port}, client_id={client_id}).") from exc
-        return sync_activated_products_with_ib(engine=engine, ib=ib, symbols=symbols)
-    finally:
-        if ib.isConnected():
-            ib.disconnect()

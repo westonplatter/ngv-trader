@@ -64,9 +64,9 @@ The table is designed to hold Futures, Equities, Options, and Future Options. Al
 
 ### Service: `src/services/contract_sync.py`
 
-`sync_contracts(engine, host, port, client_id, specs)`:
+`sync_contracts_with_ib(engine, *, ib, specs)`:
 
-- Connects to IB and calls `reqContractDetails()` for each spec
+- Takes a connected `IB` (the worker borrows one from `IBSessionPool`) and calls `reqContractDetails()` for each spec
 - Upserts rows into `contracts` by `con_id` (insert on conflict update)
 - Marks contracts no longer returned for a spec as `is_active=false`
 

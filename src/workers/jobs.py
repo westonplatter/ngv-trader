@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from typing import Any
 
@@ -69,6 +69,7 @@ from src.services.position_sync_flexquery import sync_flex_positions
 from src.services.position_sync_tws import sync_positions_with_ib
 from src.services.trade_sync_flexquery import previous_business_day, sync_flex_trades
 from src.services.trade_sync_tws import sync_trades_with_ib
+from src.services.tws_connection import TwsConnection, open_ib
 from src.services.watchlist_instrument_sync import fetch_and_add_instrument_with_ib
 from src.services.watchlist_quotes import refresh_watch_list_quotes_with_ib
 from src.utils.env_vars import get_int_env
@@ -84,8 +85,8 @@ class IBSessionPool:
     def __init__(self) -> None:
         self._entries: dict[tuple[str, int, int], IBPoolEntry] = {}
 
-    def get(self, *, host: str, port: int, client_id: int, connect_timeout_seconds: float) -> IB:
-        key = (host, port, client_id)
+    def get(self, conn: TwsConnection) -> IB:
+        key = (conn.host, conn.port, conn.client_id)
         entry = self._entries.get(key)
         now = time.monotonic()
         if entry is not None and entry.ib.isConnected():
@@ -93,17 +94,9 @@ class IBSessionPool:
             return entry.ib
 
         if entry is not None:
-            if entry.ib.isConnected():
-                entry.ib.disconnect()
             del self._entries[key]
 
-        ib = IB()
-        try:
-            ib.connect(host, port, clientId=client_id, timeout=connect_timeout_seconds)
-        except TimeoutError as exc:
-            raise RuntimeError(
-                f"Timed out connecting to TWS/Gateway (host={host}, port={port}, client_id={client_id}, timeout={connect_timeout_seconds}s)."
-            ) from exc
+        ib = open_ib(conn)
         self._entries[key] = IBPoolEntry(ib=ib, last_used_monotonic=now)
         return ib
 
@@ -131,48 +124,14 @@ class IBSessionPool:
         return sum(1 for entry in self._entries.values() if entry.ib.isConnected())
 
 
-def resolve_tws_connection(
-    payload: dict,
-    *,
-    default_client_id: int,
-    connect_timeout_default_seconds: float = 20.0,
-) -> tuple[str, int, int, float]:
-    host = str(payload.get("host") or "127.0.0.1")
-    port_raw = payload.get("port")
-    client_id_raw = payload.get("client_id")
-    connect_timeout_raw = payload.get("connect_timeout_seconds")
-
-    if isinstance(port_raw, int):
-        port = port_raw
-    else:
-        port = get_int_env("BROKER_TWS_PORT")
-    if port is None:
-        raise RuntimeError("BROKER_TWS_PORT is not set and no port was provided in job payload.")
-
-    if isinstance(client_id_raw, int):
-        client_id = client_id_raw
-    else:
-        client_id = default_client_id
-
-    if isinstance(connect_timeout_raw, (int, float)):
-        connect_timeout_seconds = float(connect_timeout_raw)
-    else:
-        connect_timeout_seconds = connect_timeout_default_seconds
-
-    return host, port, client_id, connect_timeout_seconds
-
-
 def handle_positions_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=31)
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    conn = TwsConnection.from_payload(payload, default_client_id=31)
+    ib = ib_pool.get(conn)
     fetched_positions_count = sync_positions_with_ib(engine=engine, ib=ib)
     return {
         "fetched_positions_count": fetched_positions_count,
-        "host": host,
-        "port": port,
-        "client_id": client_id,
-        "connect_timeout_seconds": connect_timeout_seconds,
+        **asdict(conn),
     }
 
 
@@ -204,7 +163,7 @@ def _contract_spec_from_payload(raw: dict) -> Contract:
 
 def handle_contracts_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=32)
+    conn = TwsConnection.from_payload(payload, default_client_id=32)
 
     # Build contract specs from payload, default to CL futures
     raw_specs = payload.get("specs")
@@ -214,7 +173,7 @@ def handle_contracts_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> d
     if not specs:
         specs = [Future("CL", exchange="NYMEX", currency="USD")]
 
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    ib = ib_pool.get(conn)
     return sync_contracts_with_ib(
         engine=engine,
         ib=ib,
@@ -252,8 +211,8 @@ def handle_watchlist_add_instrument(job: Job, engine: Engine, ib_pool: IBSession
     if right is not None and not isinstance(right, str):
         raise ValueError("'right' must be a string if provided.")
 
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=34)
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    conn = TwsConnection.from_payload(payload, default_client_id=34)
+    ib = ib_pool.get(conn)
     return fetch_and_add_instrument_with_ib(
         engine=engine,
         ib=ib,
@@ -267,43 +226,15 @@ def handle_watchlist_add_instrument(job: Job, engine: Engine, ib_pool: IBSession
     )
 
 
-def _resolve_quotes_connection(payload: dict) -> tuple[str, int, int, float]:
-    host = str(payload.get("host") or "127.0.0.1")
-    port_raw = payload.get("port")
-    client_id_raw = payload.get("client_id")
-    connect_timeout_raw = payload.get("connect_timeout_seconds")
-
-    if isinstance(port_raw, int):
-        port = port_raw
-    else:
-        port = get_int_env("BROKER_TWS_PORT")
-    if port is None:
-        raise RuntimeError("BROKER_TWS_PORT is not set and no port was provided in job payload.")
-
-    if isinstance(client_id_raw, int):
-        client_id = client_id_raw
-    else:
-        client_id = get_int_env("BROKER_TWS_QUOTES_CLIENT_ID", 141)
-    if client_id is None:
-        raise RuntimeError("BROKER_TWS_QUOTES_CLIENT_ID is not set and no client_id was provided in job payload.")
-
-    if isinstance(connect_timeout_raw, (int, float)):
-        connect_timeout_seconds = float(connect_timeout_raw)
-    else:
-        connect_timeout_seconds = 10.0
-
-    return host, port, client_id, connect_timeout_seconds
-
-
 def handle_watchlist_quotes_refresh(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     payload = job.payload or {}
     watch_list_id = payload.get("watch_list_id")
     if not isinstance(watch_list_id, int):
         raise ValueError("watchlist.quotes_refresh job requires integer 'watch_list_id' in payload.")
 
-    host, port, client_id, connect_timeout_seconds = _resolve_quotes_connection(payload)
+    conn = TwsConnection.from_payload(payload, default_client_id=get_int_env("BROKER_TWS_QUOTES_CLIENT_ID", 141), default_timeout=10.0)
 
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    ib = ib_pool.get(conn)
     return refresh_watch_list_quotes_with_ib(
         engine=engine,
         watch_list_id=watch_list_id,
@@ -316,29 +247,26 @@ ORDER_FETCH_SYNC_CLIENT_ID = 42
 
 def handle_order_fetch_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=ORDER_FETCH_SYNC_CLIENT_ID)
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    conn = TwsConnection.from_payload(payload, default_client_id=ORDER_FETCH_SYNC_CLIENT_ID)
+    ib = ib_pool.get(conn)
     result = sync_orders_with_ib(engine=engine, ib=ib)
     return {
         **result,
-        "host": host,
-        "port": port,
-        "client_id": client_id,
-        "connect_timeout_seconds": connect_timeout_seconds,
+        **asdict(conn),
     }
 
 
 def handle_trades_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     payload = job.payload or {}
     lookback_days_raw = payload.get("lookback_days")
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=33)
+    conn = TwsConnection.from_payload(payload, default_client_id=33)
 
     if isinstance(lookback_days_raw, int):
         lookback_days = lookback_days_raw
     else:
         lookback_days = 7
 
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    ib = ib_pool.get(conn)
     result = sync_trades_with_ib(
         engine=engine,
         ib=ib,
@@ -346,10 +274,7 @@ def handle_trades_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> 
     )
     return {
         **result,
-        "host": host,
-        "port": port,
-        "client_id": client_id,
-        "connect_timeout_seconds": connect_timeout_seconds,
+        **asdict(conn),
         "lookback_days": lookback_days,
     }
 
@@ -639,7 +564,7 @@ def handle_positions_sync_flexquery(job: Job, engine: Engine, ib_pool: IBSession
 
 def handle_contracts_chain_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=32)
+    conn = TwsConnection.from_payload(payload, default_client_id=32)
 
     symbol = payload.get("symbol", "CL")
     exchange = payload.get("exchange")
@@ -648,53 +573,42 @@ def handle_contracts_chain_sync(job: Job, engine: Engine, ib_pool: IBSessionPool
     currency = payload.get("currency", "USD")
     front_n = payload.get("front_n", 6)
 
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    ib = ib_pool.get(conn)
     return sync_futures_chain(
         engine=engine,
-        host=host,
-        port=port,
-        client_id=client_id,
         symbol=symbol,
         exchange=exchange,
         currency=currency,
         front_n=front_n,
-        connect_timeout_seconds=connect_timeout_seconds,
         ib=ib,
     )
 
 
 def handle_market_data_futures_prices(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=35)
+    conn = TwsConnection.from_payload(payload, default_client_id=35)
 
     symbol = payload.get("symbol", "CL")
     front_n = payload.get("front_n", 6)
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    ib = ib_pool.get(conn)
 
     return fetch_futures_prices(
         engine=engine,
-        host=host,
-        port=port,
-        client_id=client_id,
         symbol=symbol,
         front_n=front_n,
-        connect_timeout_seconds=connect_timeout_seconds,
         ib=ib,
     )
 
 
 def handle_market_data_futures_options(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=36)
+    conn = TwsConnection.from_payload(payload, default_client_id=36)
 
     symbol = payload.get("symbol", "CL")
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    ib = ib_pool.get(conn)
 
     return fetch_futures_options(
         engine=engine,
-        host=host,
-        port=port,
-        client_id=client_id,
         symbol=symbol,
         underlying_con_id=payload.get("underlying_con_id"),
         strike_gte=payload.get("strike_gte"),
@@ -703,27 +617,22 @@ def handle_market_data_futures_options(job: Job, engine: Engine, ib_pool: IBSess
         right=payload.get("right"),
         modulus_eq=payload.get("modulus_eq"),
         front_n=payload.get("front_n", 6),
-        connect_timeout_seconds=connect_timeout_seconds,
         ib=ib,
     )
 
 
 def handle_market_data_snapshot(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=37)
+    conn = TwsConnection.from_payload(payload, default_client_id=37)
 
     con_ids = payload.get("con_ids", [])
     if not isinstance(con_ids, list):
         raise ValueError("market_data.snapshot job requires a list of 'con_ids' in payload.")
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    ib = ib_pool.get(conn)
 
     return fetch_snapshot(
         engine=engine,
-        host=host,
-        port=port,
-        client_id=client_id,
         con_ids=con_ids,
-        connect_timeout_seconds=connect_timeout_seconds,
         ib=ib,
     )
 
@@ -731,11 +640,11 @@ def handle_market_data_snapshot(job: Job, engine: Engine, ib_pool: IBSessionPool
 def handle_contracts_qualify_and_snapshot(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     """Qualify a single option contract and fetch its price in one shot."""
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=38)
+    conn = TwsConnection.from_payload(payload, default_client_id=38)
 
     con_ids = payload.get("con_ids")
     if isinstance(con_ids, list) and con_ids:
-        ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+        ib = ib_pool.get(conn)
         return {"sync": sync_contracts_with_ib(engine=engine, ib=ib, specs=[Contract(conId=int(con_id)) for con_id in con_ids]), "snapshot": {}}
 
     symbol = payload.get("symbol")
@@ -760,7 +669,7 @@ def handle_contracts_qualify_and_snapshot(job: Job, engine: Engine, ib_pool: IBS
         strike=float(strike),
     )
 
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    ib = ib_pool.get(conn)
 
     # Step 1: Qualify and insert into ContractRef
     sync_result = sync_contracts_with_ib(engine=engine, ib=ib, specs=[spec])
@@ -785,11 +694,7 @@ def handle_contracts_qualify_and_snapshot(job: Job, engine: Engine, ib_pool: IBS
         if row:
             snapshot_result = fetch_snapshot(
                 engine=engine,
-                host=host,
-                port=port,
-                client_id=client_id,
                 con_ids=[row.con_id],
-                connect_timeout_seconds=connect_timeout_seconds,
                 ib=ib,
             )
 
@@ -801,20 +706,20 @@ def handle_contracts_qualify_and_snapshot(job: Job, engine: Engine, ib_pool: IBS
 
 def handle_contracts_sync_activated(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=39)
+    conn = TwsConnection.from_payload(payload, default_client_id=39)
 
     symbols_raw = payload.get("symbols")
     symbols = [str(s) for s in symbols_raw] if isinstance(symbols_raw, list) else None
 
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    ib = ib_pool.get(conn)
     return sync_activated_products_with_ib(engine=engine, ib=ib, symbols=symbols)
 
 
 def handle_intraday_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     """Run the intraday TWS overlay sync: positions + marks + today's fills."""
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=40)
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    conn = TwsConnection.from_payload(payload, default_client_id=40)
+    ib = ib_pool.get(conn)
     return run_intraday_sync(engine=engine, ib=ib)
 
 
@@ -825,8 +730,8 @@ def handle_option_metrics_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionP
     two run independently and never clobber each other's columns.
     """
     payload = job.payload or {}
-    host, port, client_id, connect_timeout_seconds = resolve_tws_connection(payload, default_client_id=41)
-    ib = ib_pool.get(host=host, port=port, client_id=client_id, connect_timeout_seconds=connect_timeout_seconds)
+    conn = TwsConnection.from_payload(payload, default_client_id=41)
+    ib = ib_pool.get(conn)
     return run_option_metrics_sync(engine=engine, ib=ib)
 
 

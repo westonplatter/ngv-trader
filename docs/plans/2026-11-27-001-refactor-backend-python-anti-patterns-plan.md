@@ -6,8 +6,8 @@ date: 2026-11-27
 
 # Backend Python anti-pattern cleanup - Plan
 
-**Status:** IN PROGRESS. Items 1, 5, 7, 8, 9, and 10 are done, and so is the `futures.py`
-part of item 6. Item 12 is out of scope. The rest are not started. Lite plan: it records
+**Status:** IN PROGRESS. Items 1, 4, 5, 7, 8, 9, and 10 are done, and so are the `futures.py`
+part of item 6 and group 1 of item 11. Item 12 is out of scope. The rest are not started. Lite plan: it records
 findings from one review pass of `src/`.
 Line numbers and counts are from 2026-11-27 and are not re-verified here.
 **Source:** a dignified-python review of `src/` (94 files, about 22k lines).
@@ -67,6 +67,19 @@ fallback safe. Tests in `tests/test_order_sync_tws.py` cover the sync and async 
 ## Medium
 
 ### 4. Repeated TWS connect code, and `TwsConnection`
+
+**Done (2026-11-29).** Added `src/services/tws_connection.py` with a frozen
+`TwsConnection` (`from_payload` keeps the old payload, env, and default rules), `open_ib`,
+and a `connect_ib` context manager. They are now the only place that calls `ib.connect`
+outside the async order stream and the standalone scripts. `IBSessionPool.get(conn)` and
+all 14 TWS handlers use them, and `resolve_tws_connection` and `_resolve_quotes_connection`
+are gone. Deleted the seven unused self-connecting wrappers (`sync_contracts`,
+`sync_activated_products`, `sync_trades_once`, `sync_orders_once`, `sync_positions_once`,
+`fetch_and_add_instrument`, `refresh_watch_list_quotes`) and `market_data`'s `_connect`
+and `_fetch_tickers_connected`. `fetch_futures_prices`, `fetch_snapshot`,
+`fetch_futures_options`, and `sync_futures_chain` now take a required `ib` and no
+connection fields. `scripts/download_positions.py` uses `connect_ib`. This removed four
+`noqa: PLR0913`, fewer than the eight estimated below.
 
 - `ib.connect(host, port, clientId=..., timeout=...)` appears 10 times across 8
   modules: `contract_sync`, `market_data`, `order_sync_tws`, `position_sync_tws`,
@@ -189,7 +202,8 @@ request is sent, through `api_base_url()` in `src/services/api_notify.py`, which
 ### 11. Ruff suppressions instead of refactors
 
 - 26 `noqa: PLR0913` and 10 `noqa: C901`, most added in #353. Three groups:
-  1. **TWS connection fields (about 8).** Item 4 fixes these.
+  1. **TWS connection fields (about 8).** Done (2026-11-29) with item 4: four removed.
+     The rest carried filter fields, not connection fields.
   2. **Filter/spec bundles (about 10).** `contract_lookup.find_contracts` /
      `select_contract`, `contract_sync._upsert_contract` (`spec_*` fields), and
      `futures._build_options_query`. Group each set into a frozen dataclass
@@ -220,7 +234,7 @@ request is sent, through `api_base_url()` in `src/services/api_notify.py`, which
 
 1. Item 1 (swallowed order-sync errors). Done.
 2. Item 5 (imports). Done. Item 12 (tradebot errors) is out of scope.
-3. Item 4 (`TwsConnection` + `connect_ib`), which clears part of item 11.
+3. Item 4 (`TwsConnection` + `connect_ib`), which clears part of item 11. Done.
 4. Item 3 (typed job payloads), built on item 4.
 5. Item 7 (date helper). Done.
 6. Items 8, 9, 10, the `futures.py` part of item 6 (all done), and item 11 group 2, as small PRs.

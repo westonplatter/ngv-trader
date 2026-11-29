@@ -9,6 +9,7 @@ the pre-split code and must keep passing unchanged.
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import asdict
 from types import SimpleNamespace
 from typing import Any
 
@@ -27,6 +28,7 @@ from src.services.cl_contracts import (
 from src.services.order_mutations import OrderCreateInput, normalize_order_create_input
 from src.services.position_sync_flexquery import _resolve_as_of_date
 from src.utils.time import exchange_today
+from src.services.tws_connection import TwsConnection
 from src.workers import jobs
 
 # ---------------------------------------------------------------------------
@@ -394,8 +396,8 @@ class _FakePool:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
 
-    def get(self, **kwargs: Any) -> str:
-        self.calls.append(kwargs)
+    def get(self, conn: TwsConnection) -> str:
+        self.calls.append(asdict(conn))
         return "fake-ib"
 
 

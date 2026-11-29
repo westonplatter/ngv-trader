@@ -13,8 +13,9 @@ from dotenv import load_dotenv
 from src.db import get_engine
 from src.services.position_sync_tws import (
     check_positions_tables_ready,
-    sync_positions_once,
+    sync_positions_with_ib,
 )
+from src.services.tws_connection import TwsConnection, connect_ib
 from src.utils.env_vars import get_int_env
 
 
@@ -35,19 +36,12 @@ def main():
     engine = get_engine()
     check_positions_tables_ready(engine)
 
-    host = "127.0.0.1"
-    port = get_int_env("BROKER_TWS_PORT", 7497)
-    client_id = 2
+    conn = TwsConnection(host="127.0.0.1", port=get_int_env("BROKER_TWS_PORT", 7497), client_id=2)
 
-    print(f"Connecting to TWS at {host}:{port} ...")
+    print(f"Connecting to TWS at {conn.host}:{conn.port} ...")
     try:
-        saved_count = sync_positions_once(
-            engine=engine,
-            host=host,
-            port=port,
-            client_id=client_id,
-            connect_timeout_seconds=20.0,
-        )
+        with connect_ib(conn) as ib:
+            saved_count = sync_positions_with_ib(engine=engine, ib=ib)
         print(f"Saved {saved_count} position(s) to database.")
     except Exception as e:
         print(f"Error: {e}")
