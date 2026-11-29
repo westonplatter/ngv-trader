@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.3.0](https://github.com/westonplatter/ngv-trader/compare/v0.2.3...v0.3.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* remove the tradebot chat feature ([#406](https://github.com/westonplatter/ngv-trader/issues/406))
+
+### Features
+
+* **api:** add contract lookup endpoint ([#402](https://github.com/westonplatter/ngv-trader/issues/402)) ([8063405](https://github.com/westonplatter/ngv-trader/commit/806340510babf122853928e7f03cbe21a855ea4e))
+* **jobs:** validate job payloads with one Pydantic model per job type ([#404](https://github.com/westonplatter/ngv-trader/issues/404)) ([5eb888f](https://github.com/westonplatter/ngv-trader/commit/5eb888f6699d8b8f9ab31114a965c77ee4bb71fd))
+
+
+### Bug Fixes
+
+* date expiry math on the exchange calendar; read env at runtime ([#393](https://github.com/westonplatter/ngv-trader/issues/393)) ([241d6ab](https://github.com/westonplatter/ngv-trader/commit/241d6ab87ae8b373b9eb2bbc5e501c896384aee7))
+* **orders:** log broker order fetch failures by call name ([#390](https://github.com/westonplatter/ngv-trader/issues/390)) ([7cc4698](https://github.com/westonplatter/ngv-trader/commit/7cc4698b12ee779f10c1e53e830fa1c4943cee84))
+
+
+### Code Refactoring
+
+* **api:** inject the db session into futures routes ([#395](https://github.com/westonplatter/ngv-trader/issues/395)) ([3ab76ef](https://github.com/westonplatter/ngv-trader/commit/3ab76efcd1a7d13e3dec30755883da3bfa3763a4))
+* **api:** move trade lifecycle rules and trade-group list queries into services ([#397](https://github.com/westonplatter/ngv-trader/issues/397)) ([cdf9b69](https://github.com/westonplatter/ngv-trader/commit/cdf9b69776446504f73896aac81b1f3d1805fa65))
+* cache crypto keys with functools.cache; drop init re-exports ([#394](https://github.com/westonplatter/ngv-trader/issues/394)) ([d5ee274](https://github.com/westonplatter/ngv-trader/commit/d5ee2742d7121186ceb34861961ba545c5e0ba04))
+* **jobs:** parse FlexQuery job payloads with their models ([#405](https://github.com/westonplatter/ngv-trader/issues/405)) ([e049eb9](https://github.com/westonplatter/ngv-trader/commit/e049eb9b764e26af3553f8b38a36964364ea0e82))
+* remove the tradebot chat feature ([#406](https://github.com/westonplatter/ngv-trader/issues/406)) ([2e05b76](https://github.com/westonplatter/ngv-trader/commit/2e05b76f0a4f6c878645ea7c7b2b53f53e76d2bb))
+* **trade-groups:** move the assignment writes into a service ([#399](https://github.com/westonplatter/ngv-trader/issues/399)) ([1d4fbef](https://github.com/westonplatter/ngv-trader/commit/1d4fbef137662559ee77847180b35b766cf2795d))
+* **tws:** add TwsConnection and connect TWS sessions in one place ([#396](https://github.com/westonplatter/ngv-trader/issues/396)) ([599125a](https://github.com/westonplatter/ngv-trader/commit/599125a0007eac8fcbba87af4a8526abd7ecef67))
+* **workers:** move function-level imports to the top of the file ([#392](https://github.com/westonplatter/ngv-trader/issues/392)) ([c71bd76](https://github.com/westonplatter/ngv-trader/commit/c71bd769cda828a9222bea506f17b75926a070bc))
+
+
+### Miscellaneous Chores
+
+* **lint:** import Sequence from collections.abc and fix trunk ruff config ([#401](https://github.com/westonplatter/ngv-trader/issues/401)) ([a6067f2](https://github.com/westonplatter/ngv-trader/commit/a6067f258a74d679d404024ca4847c362e47063a))
+
+
+### Tests
+
+* **jobs:** pin how worker handlers read job payloads before typing them ([#403](https://github.com/westonplatter/ngv-trader/issues/403)) ([0e1a021](https://github.com/westonplatter/ngv-trader/commit/0e1a0216793285addf4a8b761a71a726ac24ce74))
+* **trade-groups:** pin down the assignment routes before moving them to a service ([#398](https://github.com/westonplatter/ngv-trader/issues/398)) ([507b17b](https://github.com/westonplatter/ngv-trader/commit/507b17b82425474a01b1645970b5a0f75fb8f6a3))
+
+
+### Styles
+
+* **lint:** enforce sorted and unused imports with Ruff ([#400](https://github.com/westonplatter/ngv-trader/issues/400)) ([a805844](https://github.com/westonplatter/ngv-trader/commit/a8058440514caa3a55e278bcede36cfb715dde2b))
+
 ## [0.2.3](https://github.com/westonplatter/ngv-trader/compare/v0.2.2...v0.2.3) (2026-11-27)
 
 
