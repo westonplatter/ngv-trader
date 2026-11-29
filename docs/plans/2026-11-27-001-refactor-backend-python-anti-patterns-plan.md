@@ -7,7 +7,7 @@ date: 2026-11-27
 # Backend Python anti-pattern cleanup - Plan
 
 **Status:** IN PROGRESS. Items 1, 4, 5, 7, 8, 9, and 10 are done, and so are the `futures.py`
-part of item 6 and group 1 of item 11. Item 12 is out of scope. The rest are not started. Lite plan: it records
+part of item 6, two of the three planned `trades.py` / `trade_groups.py` moves in item 6, and group 1 of item 11. Item 12 is out of scope. The rest are not started. Lite plan: it records
 findings from one review pass of `src/`.
 Line numbers and counts are from 2026-11-27 and are not re-verified here.
 **Source:** a dignified-python review of `src/` (94 files, about 22k lines).
@@ -134,8 +134,21 @@ handler's service function on its source module now patch it on `src.workers.job
 **`futures.py` part done (2026-11-28).** All five routes take
 `db: Session = DB_SESSION_DEPENDENCY` like the other routers, so `futures.py` no longer
 opens its own sessions. `tests/test_futures_api.py` now covers term-structure and
-options through the test session. The `trade_groups.py` and `trades.py` moves are still
-open: do them when a feature next touches each router.
+options through the test session.
+
+**Two of three planned moves done (2026-11-29).** Moved code as is, with no API change:
+
+- The trade lifecycle, realized-P&L, and display rules went from `trades.py` to
+  `src/services/trade_lifecycle.py`. The tests no longer import private names from the
+  router.
+- The `GET /trade-groups` query builders (`filtered_group_query` and the filters it uses,
+  plus `primary_strategy_subquery`) went from `trade_groups.py` to
+  `src/services/trade_group_queries.py`.
+
+Still open: moving the assignment writes (about 420 lines) into
+`src/services/trade_group_assignments.py`. Add tests for the current behavior of the 7
+assignment routes first, since none exist. The other read paths stay in the routers until
+a feature next touches them.
 
 - `src/api/routers/trade_groups.py` (1,513 lines, 31 queries, 9 commits) and
   `src/api/routers/trades.py` (953 lines, 24 queries).
