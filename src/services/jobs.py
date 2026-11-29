@@ -4,11 +4,31 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.domain.enums import JobStatus
 from src.models import Job
+from src.services.errors import ServiceError
+from src.services.job_payloads import (
+    ContractsChainSync,
+    ContractsQualifyAndSnapshot,
+    ContractsSync,
+    ContractsSyncActivated,
+    FlexFanOut,
+    FlexFetchReport,
+    FlexInitiateRequest,
+    JobPayload,
+    MarketDataFuturesOptions,
+    MarketDataFuturesPrices,
+    MarketDataSnapshot,
+    TradesSyncTws,
+    TwsOverlaySync,
+    TwsPayload,
+    WatchlistAddInstrument,
+    WatchlistQuotesRefresh,
+)
 from src.utils.time import now_utc
 
 JOB_STATUS_QUEUED = JobStatus.QUEUED
@@ -59,6 +79,49 @@ JOB_TYPE_INTRADAY_SYNC_TWS = "intraday.sync.tws"
 JOB_TYPE_OPTION_METRICS_SYNC_TWS = "option_metrics.sync.tws"
 JOB_TYPE_CONTRACTS_SYNC_ACTIVATED = "contracts.sync_activated"
 
+# The payload model for every job type the worker runs. `order.submit` and
+# `order.cancel` have constants but nothing queues them, so they have no model.
+PAYLOAD_MODELS: dict[str, type[JobPayload]] = {
+    JOB_TYPE_POSITIONS_SYNC_TWS: TwsPayload,
+    JOB_TYPE_POSITIONS_SYNC_FLEXQUERY: FlexFanOut,
+    JOB_TYPE_POSITIONS_FLEXQUERY_INITIATE_REQUEST: FlexInitiateRequest,
+    JOB_TYPE_POSITIONS_FLEXQUERY_FETCH_REPORT: FlexFetchReport,
+    JOB_TYPE_TRADES_SYNC_TWS: TradesSyncTws,
+    JOB_TYPE_TRADES_SYNC_FLEXQUERY: FlexFanOut,
+    JOB_TYPE_TRADES_FLEXQUERY_INITIATE_REQUEST: FlexInitiateRequest,
+    JOB_TYPE_TRADES_FLEXQUERY_FETCH_REPORT: FlexFetchReport,
+    JOB_TYPE_CONTRACTS_SYNC: ContractsSync,
+    JOB_TYPE_ORDER_FETCH_SYNC: TwsPayload,
+    JOB_TYPE_WATCHLIST_ADD_INSTRUMENT: WatchlistAddInstrument,
+    JOB_TYPE_WATCHLIST_QUOTES_REFRESH: WatchlistQuotesRefresh,
+    JOB_TYPE_CONTRACTS_CHAIN_SYNC: ContractsChainSync,
+    JOB_TYPE_MARKET_DATA_FUTURES_PRICES: MarketDataFuturesPrices,
+    JOB_TYPE_MARKET_DATA_FUTURES_OPTIONS: MarketDataFuturesOptions,
+    JOB_TYPE_MARKET_DATA_SNAPSHOT: MarketDataSnapshot,
+    JOB_TYPE_CONTRACTS_QUALIFY_AND_SNAPSHOT: ContractsQualifyAndSnapshot,
+    JOB_TYPE_INTRADAY_SYNC_TWS: TwsOverlaySync,
+    JOB_TYPE_OPTION_METRICS_SYNC_TWS: TwsOverlaySync,
+    JOB_TYPE_CONTRACTS_SYNC_ACTIVATED: ContractsSyncActivated,
+}
+
+
+def validate_payload(job_type: str, payload: dict) -> dict:
+    """Check a payload against its job type's model and return it as stored.
+
+    Raises ``ServiceError`` (400 from the API) for an unknown job type or a bad
+    payload. The stored payload keeps only the keys the caller sent, cleaned up
+    (stripped, upper-cased, coerced), so defaults are applied when the job runs.
+    """
+    model = PAYLOAD_MODELS.get(job_type)
+    if model is None:
+        raise ServiceError(f"Unknown job type: {job_type}")
+    try:
+        parsed = model.model_validate(payload)
+    except ValidationError as exc:
+        problems = "; ".join(f"{'.'.join(str(part) for part in error['loc']) or 'payload'}: {error['msg']}" for error in exc.errors())
+        raise ServiceError(f"Invalid payload for {job_type}: {problems}") from exc
+    return parsed.model_dump(mode="json", exclude_unset=True)
+
 
 def enqueue_job(
     session: Session,
@@ -72,7 +135,7 @@ def enqueue_job(
     job = Job(
         job_type=job_type,
         status=JOB_STATUS_QUEUED,
-        payload=payload,
+        payload=validate_payload(job_type, payload),
         result=None,
         source=source,
         request_text=request_text,

@@ -8,7 +8,7 @@ date: 2026-11-27
 
 **Status:** IN PROGRESS. Items 1, 4, 5, 7, 8, 9, and 10 are done, and so are the `futures.py`
 part of item 6, all three planned `trades.py` / `trade_groups.py` moves in item 6, and group 1 of item 11. Item 3 has
-its design settled and its tests added. Item 12 is out of scope. The rest are not started. Lite plan: it records
+step 1 of 3 done. Item 12 is out of scope. The rest are not started. Lite plan: it records
 findings from one review pass of `src/`.
 Line numbers and counts are from 2026-11-27 and are not re-verified here.
 **Source:** a dignified-python review of `src/` (94 files, about 22k lines).
@@ -78,16 +78,22 @@ and the values it passes on, the payloads it rejects, and the FlexQuery window, 
 payloads, and check counter. The tests check what reaches the service and whether a
 payload is rejected, not the error text, so they should pass unchanged after the change.
 
-Still open, in this order:
+**Step 1 done (2026-11-29).** `src/services/job_payloads.py` has a model for every job
+type, and `PAYLOAD_MODELS` in `src/services/jobs.py` maps each type to its model.
+`enqueue_job` validates every payload and raises `ServiceError`, so `POST /jobs` answers 400
+for a bad payload or an unknown job type. The 13 TWS handlers parse their model, and
+`TwsPayload.connection()` replaced `TwsConnection.from_payload`. The #403 tests passed
+unchanged. Four older tests changed on purpose: `contracts.sync` now rejects `specs` entries
+that are not objects instead of skipping them, and two tests no longer match the old error
+type and text. Two test fixtures that queued invalid payloads now send valid ones.
 
-1. Models, registry, validation in `enqueue_job`, and the 13 TWS handlers.
-2. The 6 FlexQuery handlers, building child payloads from the models.
+The positions API sends `account_code` to `intraday.sync.tws` and `option_metrics.sync.tws`,
+which ignore it. Their model accepts it so the two buttons keep working.
+
+Still open:
+
+2. The 6 FlexQuery handlers parse their models and build child payloads from them.
 3. Typed results (`TypedDict` per handler), if wanted.
-
-Step 1 will change four older tests in `tests/test_complexity_refactor_characterization.py`,
-on purpose. Two pin that `contracts.sync` skips non-dict `specs` entries, which the model
-will reject. Two match error type and text (`No exchange specified for ES FUT` as a
-`RuntimeError`, and `requires integer 'watch_list_id'`).
 
 - `src/workers/jobs.py`: handlers do `payload = job.payload or {}` and then
   `payload.get(...)` (53 calls). 25 handlers return a bare `-> dict`. There are 118

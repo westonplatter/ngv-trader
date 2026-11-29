@@ -71,7 +71,7 @@ For domain vocabulary, see [CONCEPTS.md](../../CONCEPTS.md).
 - Data model/storage: `src/models.py`, `src/db.py`, `alembic/versions/`
 - API surface: `src/api/main.py`, `src/api/routers/`
 - UI surface: `frontend/src/App.tsx`, `frontend/src/components/`
-- Workers/jobs: `src/workers/jobs.py`, `src/services/jobs.py`, `scripts/work_jobs.py`, `scripts/work_order_queue.py`, `src/services/order_worker.py`
+- Workers/jobs: `src/workers/jobs.py`, `src/services/jobs.py`, `src/services/job_payloads.py` (one payload model per job type), `scripts/work_jobs.py`, `scripts/work_order_queue.py`, `src/services/order_worker.py`
 - Ops docs: [getting-started.md](../getting-started.md), [workers.md](../design/workers.md), [trades-and-executions-sync.md](../design/trades-and-executions-sync.md), [secrets-using-1password.md](../design/secrets-using-1password.md)
 
 ## Active architecture direction
