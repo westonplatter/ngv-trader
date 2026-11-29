@@ -5,6 +5,7 @@ code_dirs_or_files:
     "src/models.py",
     "src/services/contract_sync.py",
     "src/services/contract_lookup.py",
+    "src/api/routers/contracts.py",
     "src/services/tradebot_agent.py",
   ]
 description: Local cache of IBKR contract details — contracts table schema, the contracts.sync job, and DB-first agent lookup that queues a contracts.sync job on a miss.
@@ -91,6 +92,16 @@ From the CLI:
 ENV=dev task worker:jobs
 ```
 
+## Looking Up Contracts
+
+`GET /api/v1/contracts/lookup?symbol=CL&sec_type=FUT` (`src/api/routers/contracts.py`)
+is the REST entry point for resolving a symbol to `con_id`s, for example before
+adding a watch-list instrument. Optional filters: `contract_month`, `contract_expiry`,
+`strike`, `right`, `min_days_to_expiry` (defaults to `BROKER_CL_MIN_DAYS_TO_EXPIRY`).
+It calls `find_contracts_with_fallback()`: a hit returns `contracts`, soonest expiry
+first; a miss returns no contracts plus `pending_job_id` for the queued
+`contracts.sync` job. Repeat the lookup once that job has completed.
+
 ## How the Agent Uses Contracts
 
 1. User asks for contract info (for example front month or available expiries).
@@ -121,6 +132,7 @@ Neither `src/services/tradebot_agent.py` nor `src/services/contract_lookup.py` i
 | `alembic/versions/20260623232024_add_price_magnifier_to_contracts.py`    | Migration (adds `price_magnifier`)                                 |
 | `alembic/versions/20260625083438_backfill_price_magnifier_for_cents_.py` | Migration (backfills `price_magnifier=100` for cents-quoted roots) |
 | `src/services/contract_sync.py`                                          | IB -> DB sync logic                                                |
+| `src/api/routers/contracts.py`                                           | `GET /contracts/lookup` (DB-first lookup, queues sync on a miss)   |
 | `src/services/cl_contracts.py`                                           | Pure utility functions (expiry parsing, month formatting)          |
 | `src/services/jobs.py`                                                   | Job type constants                                                 |
 | `src/workers/jobs.py`                                                    | Job handlers (`contracts.sync`, sync, watchlist, market-data)      |
