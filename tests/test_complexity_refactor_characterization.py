@@ -27,8 +27,8 @@ from src.services.cl_contracts import (
 )
 from src.services.order_mutations import OrderCreateInput, normalize_order_create_input
 from src.services.position_sync_flexquery import _resolve_as_of_date
-from src.utils.time import exchange_today
 from src.services.tws_connection import TwsConnection
+from src.utils.time import exchange_today
 from src.workers import jobs
 
 # ---------------------------------------------------------------------------

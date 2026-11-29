@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from src.api.deps import get_db
 from src.api.annotations import annotate_items
+from src.api.deps import get_db
 from src.api.schemas import TagChip
 from src.models import (
     Account,
@@ -34,7 +34,6 @@ from src.services.intraday_overlay import (
     option_metric_fields,
     parse_multiplier,
 )
-from src.services.option_expiry import option_expiry_and_dte
 from src.services.jobs import (
     JOB_TYPE_INTRADAY_SYNC_TWS,
     JOB_TYPE_OPTION_METRICS_SYNC_TWS,
@@ -42,6 +41,7 @@ from src.services.jobs import (
     JOB_TYPE_POSITIONS_SYNC_TWS,
     enqueue_job,
 )
+from src.services.option_expiry import option_expiry_and_dte
 from src.utils.contract_display import contract_display_name
 
 router = APIRouter()

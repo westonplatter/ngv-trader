@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from src.models import LivePosition, Position, TradeExecution
+from src.services.flex_client_factory import fetch_flex_xml
 from src.services.intraday_overlay import superseded_cutoff
 from src.services.item_links import end_flat_position_tags
 from src.services.sync_common import (
@@ -28,7 +29,6 @@ from src.services.sync_common import (
     _safe_str,
     get_or_create_accounts,
 )
-from src.services.flex_client_factory import fetch_flex_xml
 
 logger = logging.getLogger("flex_position_sync")
 

@@ -14,7 +14,7 @@
     "pyproject.toml",
     "uv.lock"
   ],
-  "install": "uv sync --group dev --extra mcp",
+  "install": "uv sync --group dev",
   "add": "uv add --group dev '{pkg}=={version}'   # omit --group for a runtime dependency",
   "post_add_fixup": "Two hazards, both measured. (1) Never pass --exclude-newer when bumping an existing lock: it re-resolves the whole graph -- one dev patch bump moved 94 packages, including uvicorn, pandas and mcp. Verify the date with check_cooldown.py instead; --exclude-newer belongs on `uv add` for a brand-new dependency, where a full resolve is expected. (2) Omit --group and uv writes a dev tool into [project.dependencies] as a runtime dep, leaving the real entry in place. Always diff pyproject.toml.",
   "cooldown": {
@@ -54,7 +54,7 @@
     },
     {
       "name": "tests",
-      "cmd": "uv run --group dev --extra mcp pytest",
+      "cmd": "uv run --group dev pytest",
       "mode": "capture",
       "pattern": "^[=\\s]*(?:[0-9]+ (?:passed|skipped|deselected|xfailed|xpassed|warnings?), )*([0-9]+) (?:failed|error)s?\\b.*\\bin [0-9]",
       "note": "Counts FAILURES, lower-is-better, like imports and lint -- not tests run. A green suite matches nothing and scores 0 via exit 0; '1 failed, 244 passed' scores 1, which is the point. No -q here: pyproject addopts already sets it, and -qq suppresses the 'N failed ... in Xs' summary this pattern reads -- a real failure then scores UNMEASURABLE instead of a count."

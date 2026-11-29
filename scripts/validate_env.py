@@ -107,10 +107,10 @@ def check_migrations() -> bool:
     banner("3. Alembic migrations")
 
     try:
-        from sqlalchemy import text
-
         from alembic.config import Config
         from alembic.script import ScriptDirectory
+        from sqlalchemy import text
+
         from src.db import get_engine
     except ImportError as exc:
         return result("Import alembic", False, str(exc))

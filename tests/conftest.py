@@ -56,8 +56,9 @@ def _create_test_database_if_missing(db_name: str) -> None:
 
 
 def _migrate(db_name: str) -> None:
-    from alembic import command
     from alembic.config import Config
+
+    from alembic import command
     from src.db import get_database_url
 
     cfg = Config(str(REPO_ROOT / "alembic.ini"))

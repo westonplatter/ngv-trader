@@ -22,6 +22,8 @@ from src.data.exchanges import resolve_exchange as _resolve_exchange
 from src.domain.enums import JobStatus
 from src.models import (
     Account,
+    ActivatedProduct,
+    ContractRef,
     Job,
     Order,
     OrderEvent,
@@ -795,8 +797,6 @@ def _tool_lookup_contract(session: Session, _: str, args: LookupContractArgs) ->
     _NoArgs,
 )
 def _tool_list_activated_products(session: Session, _: str, args: _NoArgs) -> dict[str, Any]:
-    from src.models import ActivatedProduct, ContractRef
-
     products = session.execute(select(ActivatedProduct).order_by(ActivatedProduct.symbol.asc())).scalars().all()
 
     count_rows = session.execute(
@@ -861,8 +861,6 @@ class GetWatchListArgs(_ToolArgs):
 
 @tool("get_watch_list", "Get a watch list with all its instruments.", GetWatchListArgs)
 def _tool_get_watch_list(session: Session, _: str, args: GetWatchListArgs) -> dict[str, Any]:
-    from src.models import ContractRef
-
     wl_id = args.watch_list_id
     wl = session.get(WatchList, wl_id)
     if wl is None:
@@ -946,11 +944,9 @@ def _tool_add_watch_list_instrument(session: Session, latest_user_text: str, arg
     con_id = contract["con_id"]
 
     # 2. Check for duplicate in watch list
-    from sqlalchemy import select as sa_select
-
     existing = (
         session.execute(
-            sa_select(WatchListInstrument).where(
+            select(WatchListInstrument).where(
                 WatchListInstrument.watch_list_id == wl_id,
                 WatchListInstrument.con_id == con_id,
             )

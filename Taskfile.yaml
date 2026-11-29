@@ -63,7 +63,7 @@ tasks:
 
   test:
     desc: Run the python test suite against the ngv_trader_test DB (created/migrated on demand)
-    cmd: uv run --group dev --extra mcp pytest {{.CLI_ARGS}}
+    cmd: uv run --group dev pytest {{.CLI_ARGS}}
 
   wt:setup:
     desc: Install backend and frontend deps in this git worktree
