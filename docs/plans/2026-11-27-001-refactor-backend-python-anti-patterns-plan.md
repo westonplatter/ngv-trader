@@ -145,10 +145,14 @@ options through the test session.
   plus `primary_strategy_subquery`) went from `trade_groups.py` to
   `src/services/trade_group_queries.py`.
 
+**Tests for move 3 added (2026-11-29).** `tests/test_trade_group_assignments_api.py`
+pins down the current behavior of the 7 assignment routes, group delete, and the timeline.
+It checks link rows, audit events, error status and `detail`, and the SSE events each route
+publishes.
+
 Still open: moving the assignment writes (about 420 lines) into
-`src/services/trade_group_assignments.py`. Add tests for the current behavior of the 7
-assignment routes first, since none exist. The other read paths stay in the routers until
-a feature next touches them.
+`src/services/trade_group_assignments.py`. Those tests must pass unchanged. The other read
+paths stay in the routers until a feature next touches them.
 
 - `src/api/routers/trade_groups.py` (1,513 lines, 31 queries, 9 commits) and
   `src/api/routers/trades.py` (953 lines, 24 queries).
