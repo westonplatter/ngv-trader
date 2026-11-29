@@ -297,7 +297,7 @@ Trades page surfaces unsettled fills (flagged `settled:false`, `data_source =
 A live combo is tagged as **one unit**, not once per fill. Legs carry their
 summary's `parent_ib_exec_id` so the Trades table renders one combo owning a
 single Tag Group cell, and assign/unassign fan out across the whole order via
-`_live_combo_siblings`. That fan-out is load-bearing, not cosmetic: position
+`_live_combo_siblings` in `src/services/trade_group_assignments.py`. That fan-out is load-bearing, not cosmetic: position
 attribution is keyed by `con_id` and a BAG carries a placeholder conId matching
 no position, so tagging the summary alone would attribute nothing.
 
