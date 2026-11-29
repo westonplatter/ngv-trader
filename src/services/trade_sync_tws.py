@@ -142,37 +142,6 @@ def tws_fills_to_fills(fills: list[Any], window_start: datetime) -> list[Normali
     return normalized
 
 
-def sync_trades_once(
-    engine: Engine,
-    host: str,
-    port: int,
-    client_id: int,
-    connect_timeout_seconds: float = 20.0,
-    lookback_days: int = 7,
-) -> dict[str, Any]:
-    """Fetch IBKR fills and upsert into trade_executions + trades.
-
-    Returns metrics dict with counts and window info.
-    """
-    ib = IB()
-    try:
-        try:
-            ib.connect(host, port, clientId=client_id, timeout=connect_timeout_seconds)
-        except TimeoutError as exc:
-            raise RuntimeError(
-                "Timed out connecting to TWS/Gateway while fetching trades "
-                f"(host={host}, port={port}, client_id={client_id}, timeout={connect_timeout_seconds}s)."
-            ) from exc
-        return sync_trades_with_ib(
-            engine=engine,
-            ib=ib,
-            lookback_days=lookback_days,
-        )
-    finally:
-        if ib.isConnected():
-            ib.disconnect()
-
-
 def sync_trades_with_ib(
     engine: Engine,
     *,

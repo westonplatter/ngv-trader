@@ -586,29 +586,6 @@ def sweep_unseen_working_orders(session: Session, fetch_started_at: datetime) ->
     return [order.id for order in stale]
 
 
-def sync_orders_once(
-    engine: Engine,
-    *,
-    host: str,
-    port: int,
-    client_id: int,
-    connect_timeout_seconds: float = 20.0,
-) -> dict[str, Any]:
-    ib = IB()
-    try:
-        try:
-            ib.connect(host, port, clientId=client_id, timeout=connect_timeout_seconds)
-        except TimeoutError as exc:
-            raise RuntimeError(
-                "Timed out connecting to TWS/Gateway while fetching orders "
-                f"(host={host}, port={port}, client_id={client_id}, timeout={connect_timeout_seconds}s)."
-            ) from exc
-        return sync_orders_with_ib(engine=engine, ib=ib)
-    finally:
-        if ib.isConnected():
-            ib.disconnect()
-
-
 def reconcile_fetch(engine: Engine, fetch: TradeFetch, fetch_started_at: datetime) -> dict[str, Any]:
     """Apply a full broker fetch, sweep working orders it no longer shows (only if every fetch succeeded), and commit."""
     created_ids: list[int] = []

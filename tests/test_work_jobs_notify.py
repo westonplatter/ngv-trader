@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import urllib.error
+from dataclasses import asdict
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any, cast
@@ -16,6 +17,7 @@ from src.services.jobs import (
     JOB_TYPE_ORDER_FETCH_SYNC,
     JOB_TYPE_POSITIONS_SYNC_FLEXQUERY,
 )
+from src.services.tws_connection import TwsConnection
 from src.workers import jobs as worker_jobs
 from src.workers.jobs import IBSessionPool
 
@@ -88,8 +90,8 @@ class _FakePool:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
 
-    def get(self, **kwargs: Any) -> object:
-        self.calls.append(kwargs)
+    def get(self, conn: TwsConnection) -> object:
+        self.calls.append(asdict(conn))
         return object()
 
 

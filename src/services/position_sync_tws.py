@@ -21,28 +21,6 @@ def check_positions_tables_ready(engine: Engine) -> None:
             raise RuntimeError(f"'{required}' table does not exist. Run: task migrate")
 
 
-def sync_positions_once(
-    engine: Engine,
-    host: str,
-    port: int,
-    client_id: int,
-    connect_timeout_seconds: float = 20.0,
-) -> int:
-    ib = IB()
-    try:
-        try:
-            ib.connect(host, port, clientId=client_id, timeout=connect_timeout_seconds)
-        except TimeoutError as exc:
-            raise RuntimeError(
-                "Timed out connecting to TWS/Gateway while fetching positions "
-                f"(host={host}, port={port}, client_id={client_id}, timeout={connect_timeout_seconds}s)."
-            ) from exc
-        return sync_positions_with_ib(engine=engine, ib=ib)
-    finally:
-        if ib.isConnected():
-            ib.disconnect()
-
-
 def sync_positions_with_ib(
     engine: Engine,
     ib: IB,

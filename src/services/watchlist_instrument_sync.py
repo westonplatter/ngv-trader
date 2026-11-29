@@ -24,46 +24,6 @@ def _now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def fetch_and_add_instrument(  # noqa: PLR0913 — public signature used by callers
-    engine: Engine,
-    host: str,
-    port: int,
-    client_id: int,
-    watch_list_id: int,
-    symbol: str,
-    sec_type: str,
-    exchange: str,
-    contract_month: str | None = None,
-    strike: float | None = None,
-    right: str | None = None,
-    connect_timeout_seconds: float = 20.0,
-) -> dict:
-    """Fetch a single contract from IBKR, upsert into contract_refs, and add to watch list.
-
-    Returns a dict with instrument details.
-    """
-    ib = IB()
-    try:
-        try:
-            ib.connect(host, port, clientId=client_id, timeout=connect_timeout_seconds)
-        except TimeoutError as exc:
-            raise RuntimeError(f"Timed out connecting to TWS/Gateway (host={host}, port={port}, client_id={client_id}).") from exc
-        return fetch_and_add_instrument_with_ib(
-            engine=engine,
-            ib=ib,
-            watch_list_id=watch_list_id,
-            symbol=symbol,
-            sec_type=sec_type,
-            exchange=exchange,
-            contract_month=contract_month,
-            strike=strike,
-            right=right,
-        )
-    finally:
-        if ib.isConnected():
-            ib.disconnect()
-
-
 def fetch_and_add_instrument_with_ib(  # noqa: PLR0913 — public signature used by callers
     engine: Engine,
     *,
