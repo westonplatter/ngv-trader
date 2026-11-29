@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from src.services import tws_connection
+from src.services.job_payloads import TwsPayload
 from src.services.tws_connection import TwsConnection, connect_ib
 from src.workers.jobs import IBSessionPool
 
@@ -44,25 +45,25 @@ def fake_ib(monkeypatch: pytest.MonkeyPatch) -> type[_FakeIB]:
 CONN = TwsConnection(host="10.0.0.5", port=4001, client_id=9, connect_timeout_seconds=3.0)
 
 
-def test_from_payload_prefers_payload_values(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_payload_connection_prefers_payload_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BROKER_TWS_PORT", "4002")
-    payload = {"host": "10.0.0.5", "port": 4001, "client_id": 9, "connect_timeout_seconds": 3}
+    payload = TwsPayload(host="10.0.0.5", port=4001, client_id=9, connect_timeout_seconds=3)
 
-    assert TwsConnection.from_payload(payload, default_client_id=31) == CONN
+    assert payload.connection(default_client_id=31) == CONN
 
 
-def test_from_payload_falls_back_to_env_and_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_payload_connection_falls_back_to_env_and_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BROKER_TWS_PORT", "4002")
 
-    assert TwsConnection.from_payload({}, default_client_id=31) == TwsConnection("127.0.0.1", 4002, 31, 20.0)
-    assert TwsConnection.from_payload({}, default_client_id=141, default_timeout=10.0).connect_timeout_seconds == 10.0
+    assert TwsPayload().connection(default_client_id=31) == TwsConnection("127.0.0.1", 4002, 31, 20.0)
+    assert TwsPayload().connection(default_client_id=141, default_timeout=10.0).connect_timeout_seconds == 10.0
 
 
-def test_from_payload_requires_a_port(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_payload_connection_requires_a_port(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("BROKER_TWS_PORT", raising=False)
 
     with pytest.raises(RuntimeError, match="BROKER_TWS_PORT is not set"):
-        TwsConnection.from_payload({}, default_client_id=31)
+        TwsPayload().connection(default_client_id=31)
 
 
 def test_connect_ib_connects_and_disconnects_on_exit(fake_ib: type[_FakeIB]) -> None:

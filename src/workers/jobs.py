@@ -39,6 +39,21 @@ from src.services.flex_credentials import (
     pause_token,
 )
 from src.services.intraday_sync_tws import run_intraday_sync
+from src.services.job_payloads import (
+    ContractsChainSync,
+    ContractSpecPayload,
+    ContractsQualifyAndSnapshot,
+    ContractsSync,
+    ContractsSyncActivated,
+    MarketDataFuturesOptions,
+    MarketDataFuturesPrices,
+    MarketDataSnapshot,
+    TradesSyncTws,
+    TwsOverlaySync,
+    TwsPayload,
+    WatchlistAddInstrument,
+    WatchlistQuotesRefresh,
+)
 from src.services.jobs import (
     JOB_TYPE_CONTRACTS_CHAIN_SYNC,
     JOB_TYPE_CONTRACTS_QUALIFY_AND_SNAPSHOT,
@@ -125,8 +140,7 @@ class IBSessionPool:
 
 
 def handle_positions_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=31)
+    conn = TwsPayload.parse(job).connection(default_client_id=31)
     ib = ib_pool.get(conn)
     fetched_positions_count = sync_positions_with_ib(engine=engine, ib=ib)
     return {
@@ -135,14 +149,11 @@ def handle_positions_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) 
     }
 
 
-def _contract_spec_from_payload(raw: dict) -> Contract:
-    sec_type = raw.get("sec_type", "FUT").upper()
-    symbol = raw.get("symbol", "CL")
-    exchange = raw.get("exchange", "")
-    currency = raw.get("currency", "USD")
-
-    if not exchange:
-        raise RuntimeError(f"No exchange specified for {symbol} {sec_type}. The job payload must include an exchange.")
+def _contract_spec_from_payload(raw: ContractSpecPayload) -> Contract:
+    sec_type = raw.sec_type.upper()
+    symbol = raw.symbol
+    exchange = raw.exchange
+    currency = raw.currency
 
     if sec_type == "FUT":
         return Future(symbol=symbol, exchange=exchange, currency=currency)
@@ -162,18 +173,12 @@ def _contract_spec_from_payload(raw: dict) -> Contract:
 
 
 def handle_contracts_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=32)
+    p = ContractsSync.parse(job)
 
     # Build contract specs from payload, default to CL futures
-    raw_specs = payload.get("specs")
-    specs: list[Contract] = []
-    if isinstance(raw_specs, list) and raw_specs:
-        specs = [_contract_spec_from_payload(raw) for raw in raw_specs if isinstance(raw, dict)]
-    if not specs:
-        specs = [Future("CL", exchange="NYMEX", currency="USD")]
+    specs = [_contract_spec_from_payload(raw) for raw in p.specs] or [Future("CL", exchange="NYMEX", currency="USD")]
 
-    ib = ib_pool.get(conn)
+    ib = ib_pool.get(p.connection(default_client_id=32))
     return sync_contracts_with_ib(
         engine=engine,
         ib=ib,
@@ -182,62 +187,29 @@ def handle_contracts_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> d
 
 
 def handle_watchlist_add_instrument(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-
-    watch_list_id = payload.get("watch_list_id")
-    if not isinstance(watch_list_id, int):
-        raise ValueError("watchlist.add_instrument job requires integer 'watch_list_id' in payload.")
-
-    symbol = payload.get("symbol")
-    if not isinstance(symbol, str) or not symbol.strip():
-        raise ValueError("watchlist.add_instrument job requires string 'symbol' in payload.")
-
-    sec_type = payload.get("sec_type")
-    if not isinstance(sec_type, str) or not sec_type.strip():
-        raise ValueError("watchlist.add_instrument job requires string 'sec_type' in payload.")
-
-    exchange = payload.get("exchange")
-    if not isinstance(exchange, str) or not exchange.strip():
-        raise ValueError("watchlist.add_instrument job requires string 'exchange' in payload.")
-
-    contract_month = payload.get("contract_month")
-    if contract_month is not None and not isinstance(contract_month, str):
-        raise ValueError("'contract_month' must be a string if provided.")
-
-    strike_raw = payload.get("strike")
-    strike = float(strike_raw) if strike_raw is not None else None
-
-    right = payload.get("right")
-    if right is not None and not isinstance(right, str):
-        raise ValueError("'right' must be a string if provided.")
-
-    conn = TwsConnection.from_payload(payload, default_client_id=34)
-    ib = ib_pool.get(conn)
+    p = WatchlistAddInstrument.parse(job)
+    ib = ib_pool.get(p.connection(default_client_id=34))
     return fetch_and_add_instrument_with_ib(
         engine=engine,
         ib=ib,
-        watch_list_id=watch_list_id,
-        symbol=symbol.strip().upper(),
-        sec_type=sec_type.strip().upper(),
-        exchange=exchange.strip().upper(),
-        contract_month=contract_month,
-        strike=strike,
-        right=right,
+        watch_list_id=p.watch_list_id,
+        symbol=p.symbol,
+        sec_type=p.sec_type,
+        exchange=p.exchange,
+        contract_month=p.contract_month,
+        strike=p.strike,
+        right=p.right,
     )
 
 
 def handle_watchlist_quotes_refresh(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-    watch_list_id = payload.get("watch_list_id")
-    if not isinstance(watch_list_id, int):
-        raise ValueError("watchlist.quotes_refresh job requires integer 'watch_list_id' in payload.")
-
-    conn = TwsConnection.from_payload(payload, default_client_id=get_int_env("BROKER_TWS_QUOTES_CLIENT_ID", 141), default_timeout=10.0)
+    p = WatchlistQuotesRefresh.parse(job)
+    conn = p.connection(default_client_id=get_int_env("BROKER_TWS_QUOTES_CLIENT_ID", 141), default_timeout=10.0)
 
     ib = ib_pool.get(conn)
     return refresh_watch_list_quotes_with_ib(
         engine=engine,
-        watch_list_id=watch_list_id,
+        watch_list_id=p.watch_list_id,
         ib=ib,
     )
 
@@ -246,8 +218,7 @@ ORDER_FETCH_SYNC_CLIENT_ID = 42
 
 
 def handle_order_fetch_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=ORDER_FETCH_SYNC_CLIENT_ID)
+    conn = TwsPayload.parse(job).connection(default_client_id=ORDER_FETCH_SYNC_CLIENT_ID)
     ib = ib_pool.get(conn)
     result = sync_orders_with_ib(engine=engine, ib=ib)
     return {
@@ -257,14 +228,9 @@ def handle_order_fetch_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) ->
 
 
 def handle_trades_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-    lookback_days_raw = payload.get("lookback_days")
-    conn = TwsConnection.from_payload(payload, default_client_id=33)
-
-    if isinstance(lookback_days_raw, int):
-        lookback_days = lookback_days_raw
-    else:
-        lookback_days = 7
+    p = TradesSyncTws.parse(job)
+    conn = p.connection(default_client_id=33)
+    lookback_days = p.lookback_days
 
     ib = ib_pool.get(conn)
     result = sync_trades_with_ib(
@@ -563,106 +529,79 @@ def handle_positions_sync_flexquery(job: Job, engine: Engine, ib_pool: IBSession
 
 
 def handle_contracts_chain_sync(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=32)
-
-    symbol = payload.get("symbol", "CL")
-    exchange = payload.get("exchange")
-    if not exchange:
-        exchange = resolve_exchange(symbol, "FUT")
-    currency = payload.get("currency", "USD")
-    front_n = payload.get("front_n", 6)
-
-    ib = ib_pool.get(conn)
+    p = ContractsChainSync.parse(job)
+    ib = ib_pool.get(p.connection(default_client_id=32))
     return sync_futures_chain(
         engine=engine,
-        symbol=symbol,
-        exchange=exchange,
-        currency=currency,
-        front_n=front_n,
+        symbol=p.symbol,
+        exchange=p.exchange or resolve_exchange(p.symbol, "FUT"),
+        currency=p.currency,
+        front_n=p.front_n,
         ib=ib,
     )
 
 
 def handle_market_data_futures_prices(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=35)
-
-    symbol = payload.get("symbol", "CL")
-    front_n = payload.get("front_n", 6)
-    ib = ib_pool.get(conn)
-
+    p = MarketDataFuturesPrices.parse(job)
+    ib = ib_pool.get(p.connection(default_client_id=35))
     return fetch_futures_prices(
         engine=engine,
-        symbol=symbol,
-        front_n=front_n,
+        symbol=p.symbol,
+        front_n=p.front_n,
         ib=ib,
     )
 
 
 def handle_market_data_futures_options(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=36)
-
-    symbol = payload.get("symbol", "CL")
-    ib = ib_pool.get(conn)
-
+    p = MarketDataFuturesOptions.parse(job)
+    ib = ib_pool.get(p.connection(default_client_id=36))
     return fetch_futures_options(
         engine=engine,
-        symbol=symbol,
-        underlying_con_id=payload.get("underlying_con_id"),
-        strike_gte=payload.get("strike_gte"),
-        strike_lte=payload.get("strike_lte"),
-        dte_lte=payload.get("dte_lte"),
-        right=payload.get("right"),
-        modulus_eq=payload.get("modulus_eq"),
-        front_n=payload.get("front_n", 6),
+        symbol=p.symbol,
+        underlying_con_id=p.underlying_con_id,
+        strike_gte=p.strike_gte,
+        strike_lte=p.strike_lte,
+        dte_lte=p.dte_lte,
+        right=p.right,
+        modulus_eq=p.modulus_eq,
+        front_n=p.front_n,
         ib=ib,
     )
 
 
 def handle_market_data_snapshot(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=37)
-
-    con_ids = payload.get("con_ids", [])
-    if not isinstance(con_ids, list):
-        raise ValueError("market_data.snapshot job requires a list of 'con_ids' in payload.")
-    ib = ib_pool.get(conn)
-
+    p = MarketDataSnapshot.parse(job)
+    ib = ib_pool.get(p.connection(default_client_id=37))
     return fetch_snapshot(
         engine=engine,
-        con_ids=con_ids,
+        con_ids=p.con_ids,
         ib=ib,
     )
 
 
 def handle_contracts_qualify_and_snapshot(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     """Qualify a single option contract and fetch its price in one shot."""
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=38)
+    p = ContractsQualifyAndSnapshot.parse(job)
+    conn = p.connection(default_client_id=38)
 
-    con_ids = payload.get("con_ids")
-    if isinstance(con_ids, list) and con_ids:
+    if p.con_ids:
         ib = ib_pool.get(conn)
-        return {"sync": sync_contracts_with_ib(engine=engine, ib=ib, specs=[Contract(conId=int(con_id)) for con_id in con_ids]), "snapshot": {}}
+        return {"sync": sync_contracts_with_ib(engine=engine, ib=ib, specs=[Contract(conId=con_id) for con_id in p.con_ids]), "snapshot": {}}
 
-    symbol = payload.get("symbol")
-    sec_type = payload.get("sec_type", "FOP")
-    exchange_val = payload.get("exchange")
-    trading_class = payload.get("trading_class", "")
-    expiration = payload.get("expiration")
-    strike = payload.get("strike")
-    right = payload.get("right")
-
-    if not all([symbol, exchange_val, expiration, strike, right]):
-        raise ValueError("Missing required fields: symbol, exchange, expiration, strike, right")
+    # The model guarantees these when there are no con_ids.
+    assert p.symbol and p.exchange and p.expiration and p.strike and p.right
+    symbol = p.symbol
+    sec_type = p.sec_type
+    trading_class = p.trading_class
+    expiration = p.expiration
+    strike = p.strike
+    right = p.right
 
     spec = Contract(
         symbol=symbol,
         secType=sec_type,
-        exchange=exchange_val,
-        currency=payload.get("currency", "USD"),
+        exchange=p.exchange,
+        currency=p.currency,
         lastTradeDateOrContractMonth=expiration,
         tradingClass=trading_class,
         right=right,
@@ -705,20 +644,14 @@ def handle_contracts_qualify_and_snapshot(job: Job, engine: Engine, ib_pool: IBS
 
 
 def handle_contracts_sync_activated(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=39)
-
-    symbols_raw = payload.get("symbols")
-    symbols = [str(s) for s in symbols_raw] if isinstance(symbols_raw, list) else None
-
-    ib = ib_pool.get(conn)
-    return sync_activated_products_with_ib(engine=engine, ib=ib, symbols=symbols)
+    p = ContractsSyncActivated.parse(job)
+    ib = ib_pool.get(p.connection(default_client_id=39))
+    return sync_activated_products_with_ib(engine=engine, ib=ib, symbols=p.symbols)
 
 
 def handle_intraday_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionPool) -> dict:
     """Run the intraday TWS overlay sync: positions + marks + today's fills."""
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=40)
+    conn = TwsOverlaySync.parse(job).connection(default_client_id=40)
     ib = ib_pool.get(conn)
     return run_intraday_sync(engine=engine, ib=ib)
 
@@ -729,8 +662,7 @@ def handle_option_metrics_sync_tws(job: Job, engine: Engine, ib_pool: IBSessionP
     Separate from ``handle_intraday_sync_tws`` (the real-time mark fetch) so the
     two run independently and never clobber each other's columns.
     """
-    payload = job.payload or {}
-    conn = TwsConnection.from_payload(payload, default_client_id=41)
+    conn = TwsOverlaySync.parse(job).connection(default_client_id=41)
     ib = ib_pool.get(conn)
     return run_option_metrics_sync(engine=engine, ib=ib)
 

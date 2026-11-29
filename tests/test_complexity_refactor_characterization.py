@@ -416,9 +416,14 @@ def _specs_for(monkeypatch: pytest.MonkeyPatch, payload: dict[str, Any]) -> list
 
 
 def test_contracts_sync_defaults_to_the_cl_future(monkeypatch: pytest.MonkeyPatch) -> None:
-    for payload in ({}, {"specs": []}, {"specs": ["not-a-dict", 3]}):
+    for payload in ({}, {"specs": []}):
         (spec,) = _specs_for(monkeypatch, payload)
         assert (spec.symbol, spec.secType, spec.exchange, spec.currency) == ("CL", "FUT", "NYMEX", "USD")
+
+
+def test_contracts_sync_rejects_specs_that_are_not_objects(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValueError, match="specs"):
+        _specs_for(monkeypatch, {"specs": ["not-a-dict", 3]})
 
 
 def test_contracts_sync_builds_one_spec_per_payload_entry(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -428,7 +433,6 @@ def test_contracts_sync_builds_one_spec_per_payload_entry(monkeypatch: pytest.Mo
             {"symbol": "AAPL", "sec_type": "STK", "exchange": "NASDAQ"},
             {"symbol": "SPY", "sec_type": "OPT", "exchange": "CBOE"},
             {"symbol": "VIX", "sec_type": "IND", "exchange": "CBOE"},
-            "skipped",
         ]
     }
     specs = _specs_for(monkeypatch, payload)
@@ -441,7 +445,7 @@ def test_contracts_sync_builds_one_spec_per_payload_entry(monkeypatch: pytest.Mo
 
 
 def test_contracts_sync_requires_an_exchange(monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(RuntimeError, match="No exchange specified for ES FUT"):
+    with pytest.raises(ValueError, match="exchange"):
         _specs_for(monkeypatch, {"specs": [{"symbol": "ES", "sec_type": "FUT"}]})
 
 
@@ -480,5 +484,5 @@ def test_quotes_refresh_requires_a_port_and_a_watch_list(monkeypatch: pytest.Mon
     monkeypatch.delenv("BROKER_TWS_PORT", raising=False)
     with pytest.raises(RuntimeError, match="BROKER_TWS_PORT is not set"):
         _quotes_connection(monkeypatch, {"watch_list_id": 5})
-    with pytest.raises(ValueError, match="requires integer 'watch_list_id'"):
+    with pytest.raises(ValueError, match="watch_list_id"):
         jobs.handle_watchlist_quotes_refresh(SimpleNamespace(payload={}), object(), _FakePool())  # type: ignore[arg-type]

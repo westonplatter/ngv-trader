@@ -15,6 +15,8 @@ from src.services import tradebot_agent
 from src.services.jobs import JOB_TYPE_CONTRACTS_SYNC, JOB_TYPE_ORDER_FETCH_SYNC, JOB_TYPE_POSITIONS_SYNC_FLEXQUERY
 
 SNAPSHOT_PATH = Path(__file__).parent / "snapshots" / "tradebot_tool_specs.json"
+# enqueue_job validates payloads, so a queued add-instrument job needs its required fields.
+WATCHLIST_ADD_PAYLOAD = {"watch_list_id": 1, "symbol": "CL", "sec_type": "FUT", "exchange": "NYMEX"}
 
 
 def _load_or_write_snapshot(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -234,7 +236,9 @@ def test_create_and_get_watch_list(db_session: Session) -> None:
 
 
 def test_check_watchlist_job_reports_the_job_state(db_session: Session) -> None:
-    job = tradebot_agent.enqueue_job(db_session, tradebot_agent.JOB_TYPE_WATCHLIST_ADD_INSTRUMENT, payload={}, source="test", request_text=None)
+    job = tradebot_agent.enqueue_job(
+        db_session, tradebot_agent.JOB_TYPE_WATCHLIST_ADD_INSTRUMENT, payload=WATCHLIST_ADD_PAYLOAD, source="test", request_text=None
+    )
     out = _run(db_session, "check_watchlist_job", json.dumps({"job_id": job.id}))
     assert out["result"]["status"] == "queued"
     job.status = "failed"

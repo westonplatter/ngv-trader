@@ -42,7 +42,7 @@ def _queue(session: Session) -> Job:
     job = enqueue_job(
         session=session,
         job_type="trades.flexquery.fetch_report",
-        payload={"checks": 0},
+        payload={"token_id": 3, "reference_code": "1000000001", "checks": 0},
         source="test",
         request_text=None,
     )
