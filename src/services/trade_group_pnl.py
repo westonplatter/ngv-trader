@@ -1,7 +1,7 @@
 """Trade-group PnL: realized + settled/intraday unrealized for one group.
 
 Single source for the numbers shown in the trade group detail UI. The API
-endpoint (`GET /trade-groups/{id}/executions`) and the tradebot/MCP
+endpoint (`GET /trade-groups/{id}/executions`) and the MCP
 `trade_group_pnl` tool both go through here, so the figures cannot diverge.
 
 Why a service (not a SQL semantic metric): intraday unrealized/total are a
@@ -284,7 +284,7 @@ def load_overlay_context(session: Session, account_con_pairs: set[tuple[int, int
 #
 # Every consumer of the live-over-settled overlay — the detail endpoint, the
 # batched list behind the Strategy P&L table, and the single-group service the
-# tradebot and MCP tools call — runs the same pipeline on the same inputs:
+# MCP tool calls — runs the same pipeline on the same inputs:
 # load_overlay_context → merge_positions → apportion_to_group → overlay_totals.
 # It lives here once. Callers choose only how the ledgers are loaded.
 # ---------------------------------------------------------------------------

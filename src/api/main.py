@@ -26,7 +26,6 @@ from src.api.routers import (
     tags,
     tasks,
     trade_groups,
-    tradebot,
     trades,
     user_preferences,
     watch_lists,
@@ -104,7 +103,6 @@ app.include_router(reports.router, prefix="/api/v1", tags=["Reports"])
 app.include_router(watch_lists.router, prefix="/api/v1", tags=["Watch Lists"])
 app.include_router(jobs.router, prefix="/api/v1", tags=["Jobs"])
 app.include_router(workers.router, prefix="/api/v1", tags=["Workers"])
-app.include_router(tradebot.router, prefix="/api/v1", tags=["Tradebot"])
 app.include_router(futures.router, prefix="/api/v1", tags=["Futures"])
 app.include_router(contracts.router, prefix="/api/v1", tags=["Contracts"])
 app.include_router(activated_products.router, prefix="/api/v1", tags=["Activated Products"])

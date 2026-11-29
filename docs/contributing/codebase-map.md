@@ -15,7 +15,7 @@ For domain vocabulary, see [CONCEPTS.md](../../CONCEPTS.md).
 - `src/`: Python backend application code (current import root is `src`).
 - `scripts/`: operator-facing workflows and broker/database utilities.
 - `alembic/` + `alembic.ini`: database migrations for Postgres schema.
-- `frontend/`: React + Vite UI (positions, orders, trades, strategies, pricing, tradebot chat).
+- `frontend/`: React + Vite UI (positions, orders, trades, strategies, pricing, jobs).
 - `docs/`: current-state docs and specs; see the [docs index](../README.md).
 - `docs/solutions/`: documented solutions to past problems (bugs, best practices, workflow patterns), organized by category with YAML front matter (`module`, `tags`, `problem_type`) — relevant when implementing or debugging in documented areas.
 - `docs/plans/`: dated planning artifacts; historical, not current-state.
@@ -44,8 +44,8 @@ For domain vocabulary, see [CONCEPTS.md](../../CONCEPTS.md).
 - `src/api/deps.py`: FastAPI DB session dependency (`get_db`).
 - `src/api/schemas.py`: request/response models used by more than one router (routers never import from each other for these); `src/api/annotations.py` fills `tags` / `open_task_count` on read rows.
 - `src/services/errors.py`: `ServiceError` (400) / `NotFoundError` (404) that services raise instead of `HTTPException`; `src/api/main.py` maps them to `{"detail": ...}`.
-- `src/api/routers/*.py`: REST surface — `positions`, `orders`, `trades`, `futures` (market data), `activated_products`, `jobs`, `workers`, `events` (SSE), `contracts` (symbol lookup), `tradebot` (chat), `watch_lists`, `strategies`, `tags`, `tasks`, `trade_groups`, `accounts`, `structures`, `reports`, `admin`, `user_preferences`, `flexquery_tokens`.
-- `frontend/src/components/*.tsx`: React UI (positions, orders, trades, strategies, pricing, tradebot chat) consuming `/api/v1/*` through `frontend/src/lib/api.ts` (the one HTTP client; demo mode swaps its transport).
+- `src/api/routers/*.py`: REST surface — `positions`, `orders`, `trades`, `futures` (market data), `activated_products`, `jobs`, `workers`, `events` (SSE), `contracts` (symbol lookup), `watch_lists`, `strategies`, `tags`, `tasks`, `trade_groups`, `accounts`, `structures`, `reports`, `admin`, `user_preferences`, `flexquery_tokens`.
+- `frontend/src/components/*.tsx`: React UI (positions, orders, trades, strategies, pricing, jobs) consuming `/api/v1/*` through `frontend/src/lib/api.ts` (the one HTTP client; demo mode swaps its transport).
 - `frontend/src/hooks/`: `useSseList` (REST snapshot kept live from one SSE topic) and `useJobWatcher` (queue a sync job, act when it finishes).
 
 ## Services
@@ -53,7 +53,6 @@ For domain vocabulary, see [CONCEPTS.md](../../CONCEPTS.md).
 - `worker:jobs` (`scripts/work_jobs.py` shim → `src/workers/jobs.py`): background job handlers — FlexQuery trade/position sync, market data, contracts, watchlists, order fetch. Queue primitive `src/services/jobs.py`.
 - `worker:orders` (`scripts/work_order_queue.py` loop → `src/services/order_worker.py` policy): order-lifecycle scaffold; **submission is disabled** (see [workers.md](../design/workers.md)).
 - Sync services: `src/services/{trade,position}_sync_flexquery.py` (active), `..._tws.py` (dormant), `contract_sync.py`, `market_data.py`.
-- `src/services/tradebot_agent.py`: LangGraph chat agent (DB reads + job enqueue; no `ib_async` import).
 - Operator utilities: `scripts/setup_db.py` (DB + migrations), `scripts/download_positions.py` (one-time TWS position bootstrap), `scripts/fetch_flex_trades.py`, `scripts/test_tws_connection.py`, `scripts/validate_env.py`.
 - `src/api/main.py`: FastAPI entrypoint (`task api` or `uv run uvicorn src.api.main:app --reload --port 8000`).
 - `frontend/` dev server: UI service (`task frontend` or `bun run dev` in `frontend/`).

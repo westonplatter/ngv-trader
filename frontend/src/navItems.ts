@@ -26,5 +26,5 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Watch Lists", path: "/watchlists" },
   { label: "Market Data", path: "/market-data" },
   { label: "Structures", path: "/structures" },
-  { label: "Tradebot", path: "/tradebot" },
+  { label: "Jobs", path: "/jobs" },
 ];

@@ -36,9 +36,8 @@ Not sure where to begin? Start here based on your goal:
 An [Open Semantic Interchange (OSI)](https://github.com/open-semantic-interchange/OSI)
 model describes trading metrics and dimensions once; a resolver compiles a chosen
 metric + dimensions + filters into a single parameterized, read-only `SELECT`.
-Two surfaces drive it: the in-app tradebot `query_metric` tool, and a stdio MCP
-server for external agents (e.g. Claude Code). Both share the same model and
-resolver, so a metric is defined exactly once.
+A stdio MCP server drives it for external agents (e.g. Claude Code). The model and
+resolver are the single definition of each metric.
 
 This is the Postgres analog of a **Snowflake semantic view** / Cortex Analyst
 model. Postgres has no native `CREATE SEMANTIC VIEW`, so:
@@ -49,7 +48,7 @@ model. Postgres has no native `CREATE SEMANTIC VIEW`, so:
 | `RELATIONSHIPS`                                         | `relationships:` in the YAML (the join graph)                         |
 | `DIMENSIONS` + `METRICS` + `WITH SYNONYMS`              | dataset `fields` with `dimension:`, `metrics:`, `ai_context.synonyms` |
 | `SELECT … FROM SEMANTIC_VIEW(… DIMENSIONS … METRICS …)` | `build_metric_query()` in `resolver.py`                               |
-| Cortex Analyst picking names                            | `query_metric` (tradebot tool + MCP), enumerated to the model         |
+| Cortex Analyst picking names                            | `query_metric` (MCP tool), enumerated to the model                    |
 
 The non-negotiable property is the same as Snowflake's: **agents reference named
 metrics and dimensions; the engine writes the SQL.** Aggregation logic lives in
@@ -99,7 +98,6 @@ is intentional — it prevents silently-wrong rollups.
 | `src/services/semantic/loader.py`                                                 | parse + validate the model; the **allow-list**; graph helpers                                                                      |
 | `src/services/semantic/resolver.py`                                               | `build_metric_query()` → one parameterized SELECT                                                                                  |
 | `src/services/semantic/executor.py`                                               | run read-only (own `READ ONLY` tx + `statement_timeout`), JSON-safe rows                                                           |
-| `src/services/tradebot_agent.py`                                                  | `query_metric` + `trade_group_pnl` tools                                                                                           |
 | `src/mcp/semantic_server.py`                                                      | stdio MCP server: `describe_semantic_model` + `query_metric` + `find_trade_groups` + `trade_group_pnl`                             |
 | `src/services/trade_group_pnl.py` → `search_trade_groups` / `resolve_trade_group` | fuzzy phrase → trade group resolution (token-AND ILIKE over the group name); backs `find_trade_groups` and fuzzy `trade_group_pnl` |
 | `src/services/trade_group_pnl.py`                                                 | trade-group realized + settled/intraday PnL (§9); shared by the API and the tool                                                   |
@@ -284,7 +282,7 @@ different homes:
   cost-basis convention **still pending live validation** (`intraday_overlay.py`).
   Re-encoding that in SQL would fork an unvalidated formula, so it stays a **tool**.
 
-**`trade_group_pnl(group)`** (tradebot + MCP) takes a group name or id and returns
+**`trade_group_pnl(group)`** (MCP) takes a group name or id and returns
 `realized_pnl`, `settled_unrealized_pnl`, `intraday_unrealized_pnl`,
 `intraday_realized_pnl`, `intraday_total_pnl`, and `marks_as_of` — the detail-view
 figures.

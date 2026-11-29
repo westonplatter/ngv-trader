@@ -517,7 +517,7 @@ export default function WatchListsPage() {
             )}
             {detail.instruments.length === 0 ? (
               <p className="text-gray-400 text-sm">
-                No instruments yet. Add some via the Tradebot chat.
+                No instruments yet. Add them through the API.
               </p>
             ) : (
               <div className="overflow-x-auto">

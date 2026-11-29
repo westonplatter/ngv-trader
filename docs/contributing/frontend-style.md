@@ -74,8 +74,7 @@ frontend/src/
   shorthands (or `request` underneath them), or a resource module built on them
   (`tagsApi`, `tasksApi` in `lib/tags.ts`). Components never call `fetch` or
   build URLs from `API_BASE_URL` themselves. A different backend (the pricing
-  service) is the `base` option; a raw `Response` (the chat stream) is
-  `apiFetch`.
+  service) is the `base` option.
 - A non-2xx status throws `ApiError` with the backend `detail` string when there
   is one; pass `fallback` for the message to show when there is none. Turn a
   caught value into text with `errorMessage(err, fallback?)` and set page-level
