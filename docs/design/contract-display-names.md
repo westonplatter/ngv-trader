@@ -198,7 +198,8 @@ with `contracts` via `con_id` for richer fallback fields.
 Per-execution display names already enrich from `raw` JSON via
 `_contract_display_from_raw(raw, contract_ref)`, joining `con_id` → `contracts`
 for fields missing from `localSymbol` (see "Trade Executions" above). However,
-the trade-level aggregate helper `_trade_contract_display_name()` always calls
+the trade-level aggregate helper `trade_contract_display_name()` (in
+`src/services/trade_lifecycle.py`) always calls
 `_contract_display_from_raw(execution_raw, None)` — it never passes a
 `contract_ref`, so trade-level (as opposed to per-execution) display names don't
 get the `contracts` enrichment.

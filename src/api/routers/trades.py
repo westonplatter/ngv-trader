@@ -1,11 +1,11 @@
 """Trades API router."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.api.deps import get_db
@@ -21,7 +21,7 @@ from src.models import (
     TradeGroupLiveExecution,
 )
 from src.services.execution_display import contract_display_from_raw, execution_ib_codes
-from src.services.execution_pnl import ExecutionPnlRow, realized_pnl_total
+from src.services.execution_pnl import ExecutionPnlRow
 from src.services.execution_pnl import execution_realized_pnl as _execution_realized_pnl
 from src.services.jobs import (
     JOB_TYPE_TRADES_SYNC_FLEXQUERY,
@@ -29,114 +29,20 @@ from src.services.jobs import (
     enqueue_job,
 )
 from src.services.order_keys import order_group_key_from_live
+from src.services.trade_lifecycle import (
+    EXEC_ROLE_DISPLAY_PRIORITY,
+    combo_lifecycle,
+    execution_display_priority,
+    lifecycle_from_live_execution,
+    trade_contract_display_name,
+    trade_lifecycle_from_execution,
+    trade_realized_pnl_from_executions,
+)
 from src.services.trade_sync_flexquery import previous_business_day
 from src.utils.contract_display import contract_display_name
 
 router = APIRouter()
 DB_SESSION_DEPENDENCY = Depends(get_db)
-_EXEC_ROLE_DISPLAY_PRIORITY = {
-    "combo_summary": 0,
-    "standalone": 1,
-    "leg": 2,
-}
-_OPEN_CLOSE_DISPLAY = {
-    "O": "Open",
-    "OPEN": "Open",
-    "OPENING": "Open",
-    "TOOPEN": "Open",
-    "OPENPOSITION": "Open",
-    "C": "Close",
-    "CLOSE": "Close",
-    "CLOSING": "Close",
-    "TOCLOSE": "Close",
-    "CLOSEPOSITION": "Close",
-}
-
-
-def _trade_contract_display_name(trade: Trade, execution_raw: dict | None) -> str | None:
-    from_execution = contract_display_from_raw(execution_raw, None)
-    if from_execution:
-        return from_execution
-
-    if not trade.symbol and not trade.sec_type:
-        return None
-
-    return contract_display_name(
-        symbol=trade.symbol,
-        sec_type=trade.sec_type,
-        exchange=trade.exchange,
-        include_exchange=False,
-    )
-
-
-def _execution_display_priority():
-    return case(
-        *[(TradeExecution.exec_role == role, priority) for role, priority in _EXEC_ROLE_DISPLAY_PRIORITY.items()],
-        else_=99,
-    )
-
-
-def _combo_lifecycle(leg_lifecycles: Iterable[str | None]) -> str | None:
-    """Open/Close/Roll for a combo's BAG summary, derived from its legs.
-
-    The BAG row carries no open/close indicator of its own. A combo whose legs
-    all open (e.g. a new vertical spread) is an Open, all closing is a Close,
-    and a mix — close one leg, open another — is a Roll. ``None`` when no leg
-    reports an indicator.
-    """
-    known = {lifecycle for lifecycle in leg_lifecycles if lifecycle is not None}
-    if known == {"Open"}:
-        return "Open"
-    if known == {"Close"}:
-        return "Close"
-    if known == {"Open", "Close"}:
-        return "Roll"
-    return None
-
-
-def _trade_lifecycle_from_execution(
-    raw: dict | None,
-    exec_role: str | None,
-    trade_executions: Sequence[ExecutionPnlRow] = (),
-) -> str | None:
-    """Open/Close for a fill; for a combo summary, the rollup of its legs.
-
-    ``trade_executions`` is the trade's ``(raw, exec_role, is_canonical)`` rows,
-    needed only to classify a ``combo_summary``.
-    """
-    if exec_role == "combo_summary":
-        return _combo_lifecycle(
-            _trade_lifecycle_from_execution(leg_raw, leg_role) for leg_raw, leg_role, is_canonical in trade_executions if leg_role == "leg" and is_canonical
-        )
-
-    if not raw:
-        return None
-
-    # FlexQuery: flat top-level field
-    for field in ("openCloseIndicator", "openClose", "positionEffect"):
-        value = raw.get(field)
-        normalized = _OPEN_CLOSE_DISPLAY.get(str(value or "").strip().upper())
-        if normalized is not None:
-            return normalized
-
-    # TWS: fields nested under raw.execution
-    execution = raw.get("execution")
-    if isinstance(execution, dict):
-        for field in ("openClose", "positionEffect"):
-            value = execution.get(field)
-            normalized = _OPEN_CLOSE_DISPLAY.get(str(value or "").strip().upper())
-            if normalized is not None:
-                return normalized
-
-    return None
-
-
-def _trade_realized_pnl_from_executions(executions: Sequence[ExecutionPnlRow]) -> float | None:
-    """A trade's realized PnL: the shared combo-aware rule over its canonical fills.
-
-    A trade carries every revision of a fill; only the canonical one counts.
-    """
-    return realized_pnl_total(row for row in executions if row.is_canonical)
 
 
 class TradeResponse(BaseModel):
@@ -318,7 +224,7 @@ def list_trades(  # noqa: C901, PLR0912
             .where(TradeExecution.trade_id.in_(trade_ids))
             .order_by(
                 TradeExecution.trade_id.asc(),
-                _execution_display_priority(),
+                execution_display_priority(),
                 TradeExecution.executed_at.desc(),
                 TradeExecution.id.desc(),
             )
@@ -376,8 +282,8 @@ def list_trades(  # noqa: C901, PLR0912
                     raw_by_trade_id.get(trade.id),
                     contract_ref_by_trade_id.get(trade.id),
                 )
-                or _trade_contract_display_name(trade, raw_by_trade_id.get(trade.id)),
-                lifecycle=_trade_lifecycle_from_execution(
+                or trade_contract_display_name(trade, raw_by_trade_id.get(trade.id)),
+                lifecycle=trade_lifecycle_from_execution(
                     raw_by_trade_id.get(trade.id),
                     raw_exec_role_by_trade_id.get(trade.id),
                     execution_summary_by_trade_id.get(trade.id, []),
@@ -397,7 +303,7 @@ def list_trades(  # noqa: C901, PLR0912
                 status=trade.status,
                 total_quantity=trade.total_quantity,
                 avg_price=trade.avg_price,
-                realized_pnl=_trade_realized_pnl_from_executions(
+                realized_pnl=trade_realized_pnl_from_executions(
                     execution_summary_by_trade_id.get(trade.id, []),
                 ),
                 first_executed_at=trade.first_executed_at,
@@ -429,7 +335,7 @@ def get_trade(trade_id: int, db: Session = DB_SESSION_DEPENDENCY):
         select(TradeExecution.raw, TradeExecution.con_id, TradeExecution.exec_role)
         .where(TradeExecution.trade_id == trade_id)
         .order_by(
-            _execution_display_priority(),
+            execution_display_priority(),
             TradeExecution.executed_at.desc(),
             TradeExecution.id.desc(),
         )
@@ -464,8 +370,8 @@ def get_trade(trade_id: int, db: Session = DB_SESSION_DEPENDENCY):
         id=trade.id,
         account_id=trade.account_id,
         account_alias=alias,
-        contract_display_name=contract_display_from_raw(execution_raw, contract_ref) or _trade_contract_display_name(trade, execution_raw),
-        lifecycle=_trade_lifecycle_from_execution(execution_raw, execution_exec_role, execution_summary_rows),
+        contract_display_name=contract_display_from_raw(execution_raw, contract_ref) or trade_contract_display_name(trade, execution_raw),
+        lifecycle=trade_lifecycle_from_execution(execution_raw, execution_exec_role, execution_summary_rows),
         is_assigned=bool(is_assigned),
         assigned_trade_group_id=assigned_trade_group_id,
         ib_perm_id=trade.ib_perm_id,
@@ -479,7 +385,7 @@ def get_trade(trade_id: int, db: Session = DB_SESSION_DEPENDENCY):
         status=trade.status,
         total_quantity=trade.total_quantity,
         avg_price=trade.avg_price,
-        realized_pnl=_trade_realized_pnl_from_executions(execution_summary_rows),
+        realized_pnl=trade_realized_pnl_from_executions(execution_summary_rows),
         first_executed_at=trade.first_executed_at,
         last_executed_at=trade.last_executed_at,
         data_source=trade.data_source,
@@ -619,10 +525,10 @@ def list_all_trade_executions(  # noqa: C901, PLR0912, PLR0915
             continue
         canonical_for_display = sorted(
             [(raw, exec_role) for raw, exec_role, is_c in raws if is_c],
-            key=lambda pair: _EXEC_ROLE_DISPLAY_PRIORITY.get(pair[1] or "standalone", 99),
+            key=lambda pair: EXEC_ROLE_DISPLAY_PRIORITY.get(pair[1] or "standalone", 99),
         )
         primary_raw = canonical_for_display[0][0] if canonical_for_display else None
-        trade_contract_display[trade_id] = contract_display_from_raw(primary_raw, None) or _trade_contract_display_name(trade, primary_raw)
+        trade_contract_display[trade_id] = contract_display_from_raw(primary_raw, None) or trade_contract_display_name(trade, primary_raw)
 
     results: list[TradeExecutionListItem] = []
     for ex, contract_ref in rows:
@@ -663,13 +569,13 @@ def list_all_trade_executions(  # noqa: C901, PLR0912, PLR0915
                 trade_ib_perm_id=trade.ib_perm_id if trade else None,
                 trade_order_ref=trade.order_ref if trade else None,
                 trade_status=trade.status if trade else "unknown",
-                trade_lifecycle=_trade_lifecycle_from_execution(
+                trade_lifecycle=trade_lifecycle_from_execution(
                     ex.raw,
                     ex.exec_role,
                     trade_executions_summary.get(ex.trade_id, []),
                 ),
                 trade_contract_display_name=trade_contract_display.get(ex.trade_id),
-                trade_realized_pnl=_trade_realized_pnl_from_executions(
+                trade_realized_pnl=trade_realized_pnl_from_executions(
                     trade_executions_summary.get(ex.trade_id, []),
                 ),
                 trade_assigned_trade_group_id=assigned_group_by_trade_id.get(ex.trade_id),
@@ -729,33 +635,6 @@ def _live_contract_display(le: LiveExecution) -> str | None:
         exchange=None,
         trading_class=None,
     )
-
-
-def _lifecycle_from_live_execution(le: LiveExecution, combo_lifecycle: str | None = None) -> str | None:
-    """Open/Close for an unsettled live fill, derived from realized P&L.
-
-    The real-time ``ib_async.Execution`` carries no ``openClose`` or
-    ``positionEffect`` — the indicator settled rows show comes from FlexQuery's
-    ``Open/CloseIndicator``, a post-trade FIFO netting determination IBKR does
-    not stamp on the fill. So it has to be derived here rather than read, and
-    ``_trade_lifecycle_from_execution`` (raw-based) cannot be reused.
-
-    IBKR reports a non-zero ``realizedPNL`` only when a fill *reduces* a
-    position, which makes it a serviceable proxy for Close. Best-effort by
-    design: an exact-breakeven scratch close misclassifies as Open, and
-    FlexQuery's authoritative indicator supersedes this at settlement.
-
-    The Expired action is unreachable from this feed — an option expiration
-    produces no fill — so unsettled rows never show it.
-
-    A combo summary has no fill-level P&L of its own; it takes
-    ``combo_lifecycle``, the rollup of its legs (see ``_combo_lifecycle``).
-    """
-    if le.exec_role == "combo_summary":
-        return combo_lifecycle
-    if le.realized_pnl is not None and le.realized_pnl != 0:
-        return "Close"
-    return "Open"
 
 
 def _live_combo_index(
@@ -831,7 +710,7 @@ def _unsettled_live_executions(
     for le in live_rows:
         key = order_group_key_from_live(le)
         if key is not None and le.exec_role == "leg":
-            leg_lifecycles_by_order_key.setdefault(key, []).append(_lifecycle_from_live_execution(le))
+            leg_lifecycles_by_order_key.setdefault(key, []).append(lifecycle_from_live_execution(le))
 
     items: list[TradeExecutionListItem] = []
     for le in live_rows:
@@ -864,7 +743,7 @@ def _unsettled_live_executions(
                 trade_ib_perm_id=None,
                 trade_order_ref=None,
                 trade_status="unsettled",
-                trade_lifecycle=_lifecycle_from_live_execution(le, _combo_lifecycle(leg_lifecycles)),
+                trade_lifecycle=lifecycle_from_live_execution(le, combo_lifecycle(leg_lifecycles)),
                 trade_contract_display_name=display,
                 trade_realized_pnl=None,
                 trade_assigned_trade_group_id=None,

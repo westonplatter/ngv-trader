@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import and_, func, literal, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from src.api.annotations import annotate_items
@@ -16,7 +16,6 @@ from src.models import (
     Account,
     ContractRef,
     LiveExecution,
-    Strategy,
     Trade,
     TradeExecution,
     TradeGroup,
@@ -31,13 +30,13 @@ from src.services.execution_pnl import execution_realized_pnl
 from src.services.group_working_orders import working_orders_for_group
 from src.services.intraday_overlay import is_live_stale, parse_multiplier
 from src.services.option_expiry import option_expiry_and_dte
-from src.services.strategies import normalize_strategy_name, require_strategy
+from src.services.strategies import require_strategy
 from src.services.trade_group_instruments import (
     InstrumentPatternError,
-    instrument_filter_condition,
     trade_group_instruments,
 )
 from src.services.trade_group_meta import TradeGroupMetaError, parse_meta_yaml
+from src.services.trade_group_queries import filtered_group_query, primary_strategy_subquery
 from src.services.trade_group_pnl import (
     GroupLedger,
     GroupOverlay,
@@ -54,7 +53,6 @@ from src.services.ui_events import (
     make_coarse_event,
 )
 from src.utils.contract_display import contract_display_name
-from src.utils.sql import escape_like
 
 router = APIRouter()
 DB_SESSION_DEPENDENCY = Depends(get_db)
@@ -235,117 +233,6 @@ class TimelineResponse(BaseModel):
     events: list[TimelineEventResponse]
 
 
-def _primary_strategy_subquery():
-    """Correlated subquery to get the strategy name for a trade group."""
-    return select(Strategy.name).where(Strategy.id == TradeGroup.strategy_id).correlate(TradeGroup).scalar_subquery().label("primary_strategy_value")
-
-
-def _group_account_exposure(account_id: int):
-    """Correlated: the group is owned by this account, or holds a fill in it.
-
-    ``trade_groups.account_id`` is only the account of the group's *first*
-    assigned fill, and V1 assignment is deliberately cross-account — so a group
-    routinely holds legs in an account it is not "owned" by. Selecting on
-    ownership alone hid those groups from that account's view even though the
-    detail panel reports real capital and P&L for them there.
-
-    The ownership arm is kept so a group with no fills yet still appears
-    somewhere; the live arm covers a group whose only exposure in an account is
-    a preemptively-tagged unsettled fill.
-    """
-    settled_leg = (
-        select(literal(1))
-        .select_from(TradeGroupExecution)
-        .join(TradeExecution, TradeExecution.id == TradeGroupExecution.trade_execution_id)
-        .where(
-            TradeGroupExecution.trade_group_id == TradeGroup.id,
-            TradeExecution.account_id == account_id,
-        )
-        .correlate(TradeGroup)
-        .exists()
-    )
-    live_leg = (
-        select(literal(1))
-        .select_from(TradeGroupLiveExecution)
-        .where(
-            TradeGroupLiveExecution.trade_group_id == TradeGroup.id,
-            TradeGroupLiveExecution.account_id == account_id,
-        )
-        .correlate(TradeGroup)
-        .exists()
-    )
-    return or_(TradeGroup.account_id == account_id, settled_leg, live_leg)
-
-
-def _group_strategy_is(name: str):
-    """Correlated EXISTS: the group's strategy has this name."""
-    return (
-        select(Strategy.id)
-        .where(
-            and_(
-                Strategy.id == TradeGroup.strategy_id,
-                Strategy.normalized_name == normalize_strategy_name(name),
-            )
-        )
-        .correlate(TradeGroup)
-        .exists()
-    )
-
-
-def _group_text_search(q: str):
-    """Free-text match across the group name and its strategy name."""
-    escaped_q = escape_like(normalize_strategy_name(q))
-    strategy_name_exists = (
-        select(Strategy.id)
-        .where(
-            and_(
-                Strategy.id == TradeGroup.strategy_id,
-                Strategy.normalized_name.like(f"%{escaped_q}%", escape="\\"),
-            )
-        )
-        .correlate(TradeGroup)
-        .exists()
-    )
-    return or_(func.lower(TradeGroup.name).like(f"%{escaped_q}%", escape="\\"), strategy_name_exists)
-
-
-def _filtered_group_query(  # noqa: PLR0913
-    *,
-    account_id: int | None,
-    status_filter: str | None,
-    strategy: str | None,
-    q: str | None,
-    instrument: str | None,
-    opened_from: datetime | None,
-    opened_to: datetime | None,
-):
-    """The trade-group select with every list filter applied.
-
-    Every filter is a WHERE on the same statement, so they compose and — this is
-    the part that matters for the instrument pattern — all of them narrow the set
-    before the caller's ``LIMIT`` is applied.
-
-    Raises ``InstrumentPatternError`` on a malformed instrument pattern; the
-    caller maps that to a 400.
-    """
-    stmt = select(TradeGroup, _primary_strategy_subquery())
-    if account_id is not None:
-        stmt = stmt.where(_group_account_exposure(account_id))
-    if status_filter is not None:
-        stmt = stmt.where(TradeGroup.status == status_filter)
-    if opened_from is not None:
-        stmt = stmt.where(TradeGroup.opened_at >= opened_from)
-    if opened_to is not None:
-        stmt = stmt.where(TradeGroup.opened_at <= opened_to)
-    if strategy:
-        stmt = stmt.where(_group_strategy_is(strategy))
-    if q:
-        stmt = stmt.where(_group_text_search(q))
-    if instrument:
-        stmt = stmt.where(instrument_filter_condition(instrument))
-    return stmt
-
-
 def _list_row(
     trade_group: TradeGroup,
     strategy_value: str | None,
@@ -409,7 +296,7 @@ def list_trade_groups(  # noqa: PLR0913
     if theme_tag is not None:
         raise HTTPException(status_code=400, detail="theme_tag was removed")
     try:
-        stmt = _filtered_group_query(
+        stmt = filtered_group_query(
             account_id=account_id,
             status_filter=status_filter,
             strategy=strategy,
@@ -479,7 +366,7 @@ def get_trade_group(trade_group_id: int, db: Session = DB_SESSION_DEPENDENCY):
     # field (not a column on TradeGroup), so model_validate leaves it None;
     # populate it explicitly so deep links carrying only a trade_group_id can
     # resolve the owning strategy instead of falling back to the first one.
-    primary_strategy_value = db.execute(select(_primary_strategy_subquery()).where(TradeGroup.id == trade_group_id)).scalar_one_or_none()
+    primary_strategy_value = db.execute(select(primary_strategy_subquery()).where(TradeGroup.id == trade_group_id)).scalar_one_or_none()
 
     base = TradeGroupResponse.model_validate(trade_group).model_dump()
     base["primary_strategy_value"] = primary_strategy_value
