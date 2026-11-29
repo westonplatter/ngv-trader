@@ -3,6 +3,7 @@ topics: ["trade-groups", "strategies", "executions", "frontend"]
 code_dirs_or_files:
   [
     "src/api/routers/trade_groups.py",
+    "src/services/trade_group_assignments.py",
     "src/api/routers/strategies.py",
     "src/services/trade_group_instruments.py",
     "src/services/trade_group_pnl.py",
@@ -131,7 +132,8 @@ Current state:
 
 ### Trade groups
 
-Routes in `src/api/routers/trade_groups.py`.
+Routes in `src/api/routers/trade_groups.py`. The assign, unassign, reassign, and delete
+writes live in `src/services/trade_group_assignments.py`.
 
 Implemented endpoints:
 
@@ -538,7 +540,7 @@ Typical live workflow:
 ## Related Files
 
 1. `src/models.py`
-2. `src/api/routers/trade_groups.py`
+2. `src/api/routers/trade_groups.py`, `src/services/trade_group_assignments.py` (assignment writes)
 3. `src/api/routers/strategies.py`, `src/api/routers/reports.py`
 4. `frontend/src/components/trades/`
 5. `frontend/src/components/positions/`

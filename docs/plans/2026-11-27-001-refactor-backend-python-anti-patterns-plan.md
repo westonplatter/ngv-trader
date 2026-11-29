@@ -136,7 +136,7 @@ handler's service function on its source module now patch it on `src.workers.job
 opens its own sessions. `tests/test_futures_api.py` now covers term-structure and
 options through the test session.
 
-**Two of three planned moves done (2026-11-29).** Moved code as is, with no API change:
+**All three planned moves done (2026-11-29).** Moved code as is, with no API change:
 
 - The trade lifecycle, realized-P&L, and display rules went from `trades.py` to
   `src/services/trade_lifecycle.py`. The tests no longer import private names from the
@@ -144,15 +144,19 @@ options through the test session.
 - The `GET /trade-groups` query builders (`filtered_group_query` and the filters it uses,
   plus `primary_strategy_subquery`) went from `trade_groups.py` to
   `src/services/trade_group_queries.py`.
+- The assignment writes (assign, unassign, and reassign for settled fills, positions, and
+  live fills, plus group delete) went from `trade_groups.py` to
+  `src/services/trade_group_assignments.py`. The routes keep the HTTP layer, commit, and
+  publish the SSE events. A fill already in another group raises `AlreadyAssignedError`
+  (409). `trade_groups.py` is now 1,091 lines.
 
 **Tests for move 3 added (2026-11-29).** `tests/test_trade_group_assignments_api.py`
 pins down the current behavior of the 7 assignment routes, group delete, and the timeline.
 It checks link rows, audit events, error status and `detail`, and the SSE events each route
 publishes.
 
-Still open: moving the assignment writes (about 420 lines) into
-`src/services/trade_group_assignments.py`. Those tests must pass unchanged. The other read
-paths stay in the routers until a feature next touches them.
+Those tests passed unchanged after the move. The other read paths stay in the routers until
+a feature next touches them.
 
 - `src/api/routers/trade_groups.py` (1,513 lines, 31 queries, 9 commits) and
   `src/api/routers/trades.py` (953 lines, 24 queries).
