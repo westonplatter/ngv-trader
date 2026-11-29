@@ -7,7 +7,7 @@ a metric + dimensions + filters into one parameterized SELECT, and the executor
 runs it read-only with a statement timeout.
 
 Run it:
-    uv run --extra mcp python -m src.mcp.semantic_server
+    uv run python -m src.mcp.semantic_server
 
 Database connection (use a read-only role — see docs/design/semantic-queries.md):
     NGV_SEMANTIC_DATABASE_URL=postgresql://ngv_analyst:***@host:5432/ngtrader_prod
@@ -30,11 +30,11 @@ import urllib.request
 from functools import lru_cache
 from typing import Any
 
+from mcp.server import MCPServer
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from mcp.server import MCPServer
 from src.services.semantic.executor import run_metric_query
 from src.services.semantic.loader import get_model
 from src.services.semantic.resolver import ALLOWED_TIME_GRAINS, build_metric_query

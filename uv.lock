@@ -843,17 +843,13 @@ dependencies = [
     { name = "fastapi" },
     { name = "ib-async" },
     { name = "langgraph" },
+    { name = "mcp" },
     { name = "ngv-reports-ibkr" },
     { name = "pandera", extra = ["pandas"] },
     { name = "psycopg", extra = ["binary"] },
     { name = "python-dotenv" },
     { name = "sqlalchemy" },
     { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.optional-dependencies]
-mcp = [
-    { name = "mcp" },
 ]
 
 [package.dev-dependencies]
@@ -873,7 +869,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.140.13" },
     { name = "ib-async", specifier = ">=2.1.0" },
     { name = "langgraph", specifier = ">=1.2.10" },
-    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.0" },
+    { name = "mcp", specifier = ">=2.0" },
     { name = "ngv-reports-ibkr", git = "https://github.com/westonplatter/ngv_reports_ibkr.git?rev=v0.5.0" },
     { name = "pandera", extras = ["pandas"], specifier = ">=0.32.1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.6" },
@@ -881,7 +877,6 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0.51" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.51.0" },
 ]
-provides-extras = ["mcp"]
 
 [package.metadata.requires-dev]
 dev = [

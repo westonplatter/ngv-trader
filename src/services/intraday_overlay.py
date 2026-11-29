@@ -28,9 +28,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from src.domain.enums import OverlaySource
-from zoneinfo import ZoneInfo
 
 # Reference timezone for the "prior calendar day" live-staleness boundary.
 # Mountain Time via zoneinfo so DST transitions are handled correctly (no

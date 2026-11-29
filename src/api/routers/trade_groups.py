@@ -36,7 +36,6 @@ from src.services.trade_group_instruments import (
     trade_group_instruments,
 )
 from src.services.trade_group_meta import TradeGroupMetaError, parse_meta_yaml
-from src.services.trade_group_queries import filtered_group_query, primary_strategy_subquery
 from src.services.trade_group_pnl import (
     GroupLedger,
     GroupOverlay,
@@ -46,6 +45,7 @@ from src.services.trade_group_pnl import (
     overlay_for_ledgers,
     trade_group_batch_pnls,
 )
+from src.services.trade_group_queries import filtered_group_query, primary_strategy_subquery
 from src.services.ui_events import (
     TOPIC_POSITIONS,
     TOPIC_TRADES,

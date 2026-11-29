@@ -387,7 +387,7 @@ def find_contracts_with_fallback(  # noqa: PLR0913 — public lookup signature; 
         session=session,
         job_type=JOB_TYPE_CONTRACTS_SYNC,
         payload={"specs": [_sync_spec(symbol, sec_type)]},
-        source="tradebot",
+        source="contract-lookup",
         request_text=f"fetch {symbol} {sec_type} contracts (no match in the database)",
     )
     logger.info("No DB contracts for %s %s, queued contracts.sync job %s", symbol, sec_type, job.id)
@@ -396,6 +396,6 @@ def find_contracts_with_fallback(  # noqa: PLR0913 — public lookup signature; 
         pending_job_id=job.id,
         message=(
             f"No {symbol} {sec_type} contracts in the database yet. Queued contracts.sync job #{job.id} to fetch them from IBKR. "
-            "Tell the user to check back shortly (the job's status is visible in list_jobs), then repeat this request."
+            "Repeat this request once the job has completed."
         ),
     )
