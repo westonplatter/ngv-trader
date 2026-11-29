@@ -33,7 +33,7 @@ For domain vocabulary, see [CONCEPTS.md](../../CONCEPTS.md).
 - `src/utils/sql.py`: `escape_like` for literal `LIKE` patterns.
 - `src/utils/time.py`: the clock helpers. `now_utc()` gives the current UTC time, and services re-export it for their callers. `exchange_today()` gives today's date in America/Chicago; use it for expiry and DTE math, never `date.today()`.
 - `src/services/execution_display.py`: display name and IBKR trade codes from an execution's raw payload; `src/services/option_expiry.py`: expiry / DTE from a raw expiry string; `src/services/strategies.py`: strategy name matching and lookup. Shared by the trades, positions, strategies, and trade-groups routers so none imports from another.
-- `src/services/trade_lifecycle.py`: fill and trade Open / Close / Roll, realized P&L, and trade display-name rules for the trades router; `src/services/trade_group_queries.py`: the `GET /trade-groups` select and its filters.
+- `src/services/trade_lifecycle.py`: fill and trade Open / Close / Roll, realized P&L, and trade display-name rules for the trades router; `src/services/trade_group_queries.py`: the `GET /trade-groups` select and its filters; `src/services/trade_group_assignments.py`: assigning settled fills, positions, and live fills to trade groups, and group delete.
 - `src/services/sync_common.py`: shared sync helpers (id parsing, account upsert, canonical flags, aggregates).
 - `src/services/fill_ingest.py`: the one settled-fill ingest (parent resolution, execution upsert, combo summaries) that the FlexQuery and TWS trade syncs adapt to.
 
