@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/westonplatter/ngv-trader/compare/v0.3.0...v0.3.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **jobs:** fill viewport height on the jobs and orders tables ([#409](https://github.com/westonplatter/ngv-trader/issues/409)) ([2439b6e](https://github.com/westonplatter/ngv-trader/commit/2439b6e5bfdc2a806bb23487cc2bcf5258f57be2))
+
 ## [0.3.0](https://github.com/westonplatter/ngv-trader/compare/v0.2.3...v0.3.0) (2026-11-29)
 
 
