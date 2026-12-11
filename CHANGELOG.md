@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.2](https://github.com/westonplatter/ngv-trader/compare/v0.3.1...v0.3.2) (2026-12-11)
+
+
+### Miscellaneous Chores
+
+* **deps-dev:** bump eslint from 10.14.0 to 10.15.0 in /frontend ([#411](https://github.com/westonplatter/ngv-trader/issues/411)) ([26145e0](https://github.com/westonplatter/ngv-trader/commit/26145e02cfaff3d25c27d3afc2ba1e9e87b06cf7))
+* **deps-dev:** bump typescript-eslint from 8.72.1 to 8.73.0 in /frontend ([#413](https://github.com/westonplatter/ngv-trader/issues/413)) ([45bd30f](https://github.com/westonplatter/ngv-trader/commit/45bd30feb4b09e5657627118fab2f46afeb9a274))
+* **deps-dev:** bump typescript-eslint in /frontend ([45bd30f](https://github.com/westonplatter/ngv-trader/commit/45bd30feb4b09e5657627118fab2f46afeb9a274))
+* **deps:** bump fastapi from 0.162.0 to 0.163.2 ([#412](https://github.com/westonplatter/ngv-trader/issues/412)) ([1d7988b](https://github.com/westonplatter/ngv-trader/commit/1d7988bf518d5f0d83912ce1b30ccaf4fe894341))
+* **deps:** bump fastapi from 0.163.2 to 0.165.0 ([#416](https://github.com/westonplatter/ngv-trader/issues/416)) ([4c13f62](https://github.com/westonplatter/ngv-trader/commit/4c13f62e7b0b6e8bbf02d0014cb651fe20756ed8))
+
 ## [0.3.1](https://github.com/westonplatter/ngv-trader/compare/v0.3.0...v0.3.1) (2026-12-01)
 
 
