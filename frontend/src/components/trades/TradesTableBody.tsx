@@ -9,6 +9,10 @@ import TradeRow from "./TradeRow";
 import type { BulkTagging } from "./useBulkTagging";
 
 const TH = "whitespace-nowrap px-3 py-2 font-semibold text-gray-700";
+const TH_RIGHT = `${TH} text-right`;
+// colSpan for a row that spans the table. Browsers clamp it to the real column
+// count, so it needs no update when a column is added or toggled.
+const FULL_WIDTH = 100;
 
 export default function TradesTableBody({
   rows,
@@ -19,6 +23,7 @@ export default function TradesTableBody({
   onSymbolFilter,
   privacyMode,
   loading,
+  hasError,
   bulk,
   onAssigned,
   onChanged,
@@ -31,6 +36,8 @@ export default function TradesTableBody({
   onSymbolFilter: (value: string) => void;
   privacyMode: boolean;
   loading: boolean;
+  // A failed load shows its own message above the table, not the empty state.
+  hasError: boolean;
   bulk: BulkTagging;
   onAssigned: () => void;
   onChanged: () => void;
@@ -53,9 +60,13 @@ export default function TradesTableBody({
   };
 
   return (
-    <div className="overflow-x-auto rounded border border-gray-200 bg-white">
+    // The table is wider than the page, so it scrolls inside a box capped to
+    // the viewport: that keeps the horizontal scrollbar and the pinned header
+    // on screen instead of below a few hundred rows. 18rem is the nav, page
+    // header, and filter rows above it.
+    <div className="max-h-[max(24rem,calc(100dvh-18rem))] overflow-auto rounded border border-gray-200 bg-white">
       <table className="min-w-full border-collapse text-sm">
-        <thead>
+        <thead className="sticky top-0 z-10">
           <tr className="bg-gray-100 text-left">
             <th className="w-6 px-2 py-2">
               <input
@@ -73,6 +84,7 @@ export default function TradesTableBody({
                   value={symbolFilter}
                   onChange={(event) => onSymbolFilter(event.target.value)}
                   placeholder="Filter"
+                  aria-label="Filter by contract"
                   className="w-24 rounded border border-gray-300 px-2 py-0.5 text-xs font-normal text-gray-700"
                 />
                 <div>Contract</div>
@@ -90,11 +102,11 @@ export default function TradesTableBody({
             <th className="w-10 whitespace-nowrap px-2 py-2 font-semibold text-gray-700">
               Side
             </th>
-            <th className="w-10 whitespace-nowrap px-2 py-2 font-semibold text-gray-700">
+            <th className="w-10 whitespace-nowrap px-2 py-2 text-right font-semibold text-gray-700">
               Qty
             </th>
-            <th className={TH}>Price</th>
-            <th className={TH}>Realized PnL</th>
+            <th className={TH_RIGHT}>Price</th>
+            <th className={TH_RIGHT}>Realized PnL</th>
             <th className={TH}>Status</th>
             <th className={TH}>Codes</th>
             <th className="w-48 min-w-[12rem] whitespace-nowrap px-3 py-2 font-semibold text-gray-700">
@@ -115,9 +127,16 @@ export default function TradesTableBody({
           </tr>
         </thead>
         <tbody>
-          {!loading && rows.length === 0 && (
+          {loading && rows.length === 0 && (
             <tr>
-              <td colSpan={19} className="px-3 py-6 text-center text-gray-500">
+              <td colSpan={FULL_WIDTH} className="px-3 py-6 text-gray-500">
+                Loading executions…
+              </td>
+            </tr>
+          )}
+          {!loading && !hasError && rows.length === 0 && (
+            <tr>
+              <td colSpan={FULL_WIDTH} className="px-3 py-6 text-gray-500">
                 No executions found.
               </td>
             </tr>
