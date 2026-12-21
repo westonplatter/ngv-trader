@@ -228,6 +228,7 @@ export default function TradeGroupCell({
           disabled={assigning}
           className="flex h-5 w-5 items-center justify-center rounded text-sm font-bold text-gray-400 hover:bg-red-100 hover:text-red-600 disabled:opacity-50"
           title="Unassign from group"
+          aria-label="Unassign from group"
         >
           ×
         </button>

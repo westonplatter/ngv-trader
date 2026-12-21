@@ -46,7 +46,11 @@ export default function TradesPage() {
       <div className="flex items-start justify-between">
         <div>
           <h2 className="text-lg font-semibold text-gray-900">Trades</h2>
-          <p className="text-xs text-gray-500">{rows.length} execution(s)</p>
+          <p className="text-xs text-gray-500">
+            {data.loading
+              ? "Loading…"
+              : `${rows.length} execution${rows.length === 1 ? "" : "s"}`}
+          </p>
         </div>
         <TradesSyncControls sync={sync} />
       </div>
@@ -62,7 +66,6 @@ export default function TradesPage() {
       />
       <BulkTagBar bulk={bulk} />
 
-      {data.loading && <p className="text-gray-500">Loading executions...</p>}
       {data.error && <p className="text-red-600">Error: {data.error}</p>}
 
       <TradesTableBody
@@ -74,6 +77,7 @@ export default function TradesPage() {
         onSymbolFilter={filterState.setSymbol}
         privacyMode={privacyMode}
         loading={data.loading}
+        hasError={data.error !== null}
         bulk={bulk}
         onAssigned={data.reloadAll}
         onChanged={data.refreshQuietly}

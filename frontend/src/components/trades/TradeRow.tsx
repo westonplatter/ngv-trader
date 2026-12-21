@@ -28,14 +28,17 @@ const STATUS_CLASS: Record<string, string> = {
   unsettled: "bg-amber-100 text-amber-800",
 };
 
-function execRoleBadge(role: string): { label: string; className: string } {
+// Null for a standalone fill: it gets a plain dash, not a badge.
+function execRoleBadge(
+  role: string,
+): { label: string; className: string } | null {
   if (role === "combo_summary") {
     return { label: "COMBO", className: "bg-indigo-100 text-indigo-800" };
   }
   if (role === "leg") {
     return { label: "LEG", className: "bg-amber-100 text-amber-800" };
   }
-  return { label: "—", className: "bg-gray-100 text-gray-700" };
+  return null;
 }
 
 function lifecycleClass(lifecycle: string): string {
@@ -163,7 +166,7 @@ export default function TradeRow(props: TradeRowProps) {
       <td className="whitespace-nowrap px-3 py-2 text-gray-800">
         {row.account_alias ?? `Account ${row.account_id}`}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-gray-700">
+      <td className="whitespace-nowrap px-3 py-2 tabular-nums text-gray-700">
         {formatExecutedAt(row.executed_at)}
       </td>
       <td
@@ -176,9 +179,15 @@ export default function TradeRow(props: TradeRowProps) {
         {symbol}
       </td>
       <td className="whitespace-nowrap px-2 py-2 text-xs">
-        <span className={`rounded px-1.5 py-0.5 font-medium ${role.className}`}>
-          {role.label}
-        </span>
+        {role ? (
+          <span
+            className={`rounded px-1.5 py-0.5 font-medium ${role.className}`}
+          >
+            {role.label}
+          </span>
+        ) : (
+          <span className="text-gray-400">—</span>
+        )}
       </td>
       <td className="whitespace-nowrap px-2 py-2 text-xs">
         {row.trade_lifecycle ? (
@@ -197,13 +206,13 @@ export default function TradeRow(props: TradeRowProps) {
       <td className="whitespace-nowrap px-2 py-2 text-xs text-gray-700">
         {row.side ?? "-"}
       </td>
-      <td className="whitespace-nowrap px-2 py-2 text-xs text-gray-700">
+      <td className="whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums text-gray-700">
         {fmt.quantity(row.quantity)}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-gray-700">
+      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-700">
         {fmt.money(row.price, "-")}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-gray-700">
+      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-700">
         {fmt.money(row.realized_pnl, "-")}
       </td>
       <td className="whitespace-nowrap px-3 py-2">

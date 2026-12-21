@@ -33,6 +33,7 @@ function Segmented<T extends string>({
             key={opt.id}
             type="button"
             onClick={() => onChange(opt.id)}
+            aria-pressed={value === opt.id}
             title={titleFor?.(opt.id)}
             className={`rounded px-2.5 py-1 text-xs font-medium uppercase tracking-wide ${
               value === opt.id
@@ -83,6 +84,7 @@ export default function TradesFilterBar({
           <button
             type="button"
             onClick={() => state.setAccount("all")}
+            aria-pressed={filters.account === "all"}
             className={`rounded px-2.5 py-1 text-xs font-medium uppercase tracking-wide ${
               filters.account === "all"
                 ? "bg-gray-900 text-white"
@@ -96,6 +98,7 @@ export default function TradesFilterBar({
               key={acct.id}
               type="button"
               onClick={() => state.setAccount(acct.id)}
+              aria-pressed={filters.account === acct.id}
               className={`rounded px-2.5 py-1 text-xs font-medium tracking-wide ${
                 filters.account === acct.id
                   ? "bg-gray-900 text-white"
@@ -134,8 +137,8 @@ export default function TradesFilterBar({
           onChange={(id) => state.setShowDetails(id === "all")}
           titleFor={(id) =>
             id === "all"
-              ? "Show the Parent Exec ID, Order Ref, Exec ID, and Con ID columns"
-              : "Hide the id/reference columns"
+              ? "Show the Exec ID and Con ID columns"
+              : "Hide the Exec ID and Con ID columns"
           }
         />
       </div>
