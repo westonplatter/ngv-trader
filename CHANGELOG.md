@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.3.2](https://github.com/westonplatter/ngv-trader/compare/v0.3.1...v0.3.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **trades:** keep the trades table header and scrollbar on screen ([#423](https://github.com/westonplatter/ngv-trader/issues/423)) ([40de49c](https://github.com/westonplatter/ngv-trader/commit/40de49ca49e345c59ea4e1c9f8c701d56d86b982))
+
+
+### Miscellaneous Chores
+
+* **deps-dev:** bump eslint from 10.14.0 to 10.15.0 in /frontend ([#411](https://github.com/westonplatter/ngv-trader/issues/411)) ([26145e0](https://github.com/westonplatter/ngv-trader/commit/26145e02cfaff3d25c27d3afc2ba1e9e87b06cf7))
+* **deps-dev:** bump eslint from 10.15.0 to 10.17.0 in /frontend ([#431](https://github.com/westonplatter/ngv-trader/issues/431)) ([4109629](https://github.com/westonplatter/ngv-trader/commit/41096290efa76f04eae82b24d8c184bc882c336d))
+* **deps-dev:** bump globals from 17.14.0 to 17.15.0 in /frontend ([#420](https://github.com/westonplatter/ngv-trader/issues/420)) ([1692865](https://github.com/westonplatter/ngv-trader/commit/16928656fd18a5a0e4807e88475787b3bb9fef76))
+* **deps-dev:** bump httpx from 0.28.1 to 0.29.0 ([#419](https://github.com/westonplatter/ngv-trader/issues/419)) ([172d9a9](https://github.com/westonplatter/ngv-trader/commit/172d9a991a4fb592106726e4c2ce30fa45672237))
+* **deps-dev:** bump typescript-eslint from 8.72.1 to 8.73.0 in /frontend ([#413](https://github.com/westonplatter/ngv-trader/issues/413)) ([45bd30f](https://github.com/westonplatter/ngv-trader/commit/45bd30feb4b09e5657627118fab2f46afeb9a274))
+* **deps-dev:** bump typescript-eslint from 8.73.0 to 8.76.0 in /frontend ([#433](https://github.com/westonplatter/ngv-trader/issues/433)) ([ad7f604](https://github.com/westonplatter/ngv-trader/commit/ad7f604abd7b6e1672adf671ee985908da12f24a))
+* **deps-dev:** bump typescript-eslint in /frontend ([ad7f604](https://github.com/westonplatter/ngv-trader/commit/ad7f604abd7b6e1672adf671ee985908da12f24a))
+* **deps-dev:** bump typescript-eslint in /frontend ([45bd30f](https://github.com/westonplatter/ngv-trader/commit/45bd30feb4b09e5657627118fab2f46afeb9a274))
+* **deps-dev:** bump vite from 8.3.1 to 8.4.4 in /frontend ([#432](https://github.com/westonplatter/ngv-trader/issues/432)) ([6298d49](https://github.com/westonplatter/ngv-trader/commit/6298d49752dd670d3de4cb209174774d443e0f34))
+* **deps:** bump cryptography from 50.0.1 to 51.0.1 ([#426](https://github.com/westonplatter/ngv-trader/issues/426)) ([653fa22](https://github.com/westonplatter/ngv-trader/commit/653fa22599227424da229291752ffaf9719c918d))
+* **deps:** bump fastapi from 0.162.0 to 0.163.2 ([#412](https://github.com/westonplatter/ngv-trader/issues/412)) ([1d7988b](https://github.com/westonplatter/ngv-trader/commit/1d7988bf518d5f0d83912ce1b30ccaf4fe894341))
+* **deps:** bump fastapi from 0.163.2 to 0.165.0 ([#416](https://github.com/westonplatter/ngv-trader/issues/416)) ([4c13f62](https://github.com/westonplatter/ngv-trader/commit/4c13f62e7b0b6e8bbf02d0014cb651fe20756ed8))
+* **deps:** bump fastapi from 0.165.0 to 0.168.1 ([#430](https://github.com/westonplatter/ngv-trader/issues/430)) ([96e3d28](https://github.com/westonplatter/ngv-trader/commit/96e3d2837cf4f8e5e995cb15a8f6ab9920f58cce))
+* **deps:** bump pyarrow from 24.0.0 to 26.0.1 ([#434](https://github.com/westonplatter/ngv-trader/issues/434)) ([10cbce0](https://github.com/westonplatter/ngv-trader/commit/10cbce0f264200fd7c87417e433f14457f0d0f44))
+
+
+### Continuous Integration
+
+* **deps:** bump astral-sh/setup-uv from 10.3.0 to 10.4.2 ([#424](https://github.com/westonplatter/ngv-trader/issues/424)) ([a19f61c](https://github.com/westonplatter/ngv-trader/commit/a19f61c92a9b68e96036411337478a8fea821518))
+
 ## [0.3.1](https://github.com/westonplatter/ngv-trader/compare/v0.3.0...v0.3.1) (2026-12-01)
 
 
